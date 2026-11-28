@@ -17,7 +17,17 @@ npm run build          # сборка в dist/
 npm run preview        # проверить сборку локально
 ```
 
-## Продакшен
+## Продакшен: Vercel + бэкенд на Railway
+
+Фронтенд хостится на Vercel, а запросы `/api/*` Vercel проксирует на бэкенд в Railway (см. [vercel.json](vercel.json)).
+Для браузера сайт и API живут на одном домене `yumeflix.uz`, поэтому cookie, вход и OAuth работают без CORS.
+
+1. На vercel.com выберите **Add New → Project**, импортируйте этот репозиторий и нажмите **Deploy**. Настройки Vite Vercel определит сам.
+2. Откройте **Settings → Domains** и добавьте `yumeflix.uz` и `www.yumeflix.uz`, у www включите редирект на основной домен.
+   У регистратора домена пропишите DNS-записи, которые покажет Vercel (A-запись для `yumeflix.uz` и CNAME для `www`).
+3. На бэкенде в Railway задайте `PUBLIC_URL=https://yumeflix.uz` и `TRUST_PROXY=1`.
+
+## Другие способы
 
 `npm run build` создаёт статические файлы в `dist/`. Их можно раздавать двумя способами:
 
