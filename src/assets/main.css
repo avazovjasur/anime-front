@@ -83,6 +83,19 @@ img { -webkit-user-drag: none; }
 .search-field input::placeholder { color: rgba(var(--v-theme-on-surface), 0.55); opacity: 1; }
 /* v-card задаёт position: relative и грузится позже — без повышенной специфичности выпадашка встаёт в поток и выталкивает поле поиска вверх */
 .search .search-pop.v-card { position: absolute !important; top: calc(100% + 8px); left: 0; right: 0; z-index: 2000; max-height: 70vh; overflow: auto; border: 1px solid var(--line); min-width: 340px; }
+/* компактный поиск (когда рядом с меню полю не хватает места; решает AppHeader): круглая кнопка,
+   при фокусе раскрывается влево поверх меню, вёрстка при этом не сдвигается */
+.search--compact { flex: 0 0 40px; width: 40px; height: 40px; max-width: none; }
+.search--compact .search-field { position: absolute; top: 0; right: 0; width: 40px; z-index: 3; transition: width 0.2s ease; }
+.search--compact:focus-within .search-field, .search--compact.has-q .search-field { width: 300px; }
+.search--compact:focus-within .search-field .v-field, .search--compact.has-q .search-field .v-field { background: rgb(var(--v-theme-surface)) !important; }
+.search--compact:not(:focus-within):not(.has-q) .v-field { cursor: pointer; padding-inline: 0 !important; }
+.search--compact:not(:focus-within):not(.has-q) .v-field__prepend-inner { padding: 0 !important; width: 38px; justify-content: center; }
+/* поле ввода не display:none — иначе клик по кнопке не сможет поставить в него фокус */
+.search--compact:not(:focus-within):not(.has-q) .v-field__field { flex: 0 0 0; width: 0; opacity: 0; }
+.search--compact:not(:focus-within):not(.has-q) .v-field__append-inner,
+.search--compact:not(:focus-within):not(.has-q) .v-field__clearable { display: none; }
+.search.search--compact .search-pop.v-card { left: auto; right: 0; width: 380px; }
 
 /* ---------- hero ---------- */
 .hero { position: relative; min-height: 500px; display: flex; align-items: flex-end; padding: 56px var(--gutter) 48px; overflow: hidden; }
@@ -217,7 +230,12 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
   .nav-item { padding: 9px 14px; }
   .search { max-width: 240px; }
 }
-@media (max-width: 960px) {
+@media (min-width: 960px) and (max-width: 1100px) {
+  .logo-text { display: none !important; }
+  .nav-item { padding: 9px 12px; }
+}
+/* 959.98, а не 960: Vuetify показывает меню (mdAndUp) с 960px, и на ровно 960 обе раскладки включались разом */
+@media (max-width: 959.98px) {
   .appbar-grid { grid-template-columns: auto 1fr; gap: 12px; }
   .search { max-width: none; }
   .hs { height: auto; min-height: 520px; }

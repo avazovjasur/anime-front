@@ -11,15 +11,22 @@ import { useUserStore } from '@/stores/user';
 const route = useRoute();
 const router = useRouter();
 const user = useUserStore();
-const { mdAndUp } = useDisplay();
+const { mdAndUp, width } = useDisplay();
+// рядом с меню из пяти пунктов открытому полю поиска не хватает места до 1280px,
+// а гостю (у него ещё кнопка «Войти») — до 1600px. Тогда поиск сворачивается в кнопку
+const compactSearch = computed(() => width.value >= 960 && (width.value < 1280 || (user.isGuest && width.value < 1600)));
 
 const nav = [
   { to: '/', label: 'Главная' },
   { to: '/catalog', label: 'Каталог' },
   { to: '/top', label: 'Топ' },
   { to: '/schedule', label: 'Расписание' },
+  { to: { path: '/me', query: { tab: 'favorites' } }, label: 'Избранное' },
 ];
-const isActive = (to) => (to === '/' ? route.path === '/' : route.path.startsWith(to));
+const isActive = (to) => {
+  if (typeof to === 'object') return route.path === to.path && route.query.tab === to.query.tab;
+  return to === '/' ? route.path === '/' : route.path.startsWith(to);
+};
 
 // на главной шапка прозрачная поверх слайдера, при прокрутке становится сплошной
 const scrolled = ref(false);
@@ -62,11 +69,11 @@ async function toggleAdult(v) {
       </router-link>
 
       <nav v-if="mdAndUp" class="nav-pill" aria-label="Основная навигация">
-        <router-link v-for="n in nav" :key="n.to" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">{{ n.label }}</router-link>
+        <router-link v-for="n in nav" :key="n.label" :to="n.to" class="nav-item" :class="{ active: isActive(n.to) }">{{ n.label }}</router-link>
       </nav>
 
       <div class="appbar-actions">
-        <SearchBox />
+        <SearchBox :compact="compactSearch" />
 
         <v-btn v-if="mdAndUp" icon variant="text" class="appbar-icon" :loading="rolling" aria-label="Случайное аниме" @click="random">
           <v-icon>mdi-dice-multiple-outline</v-icon>

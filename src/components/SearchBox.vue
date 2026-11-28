@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router';
 import { api } from '@/api';
 import { score } from '@/utils';
 
+// compact: свернуть в круглую кнопку, которая раскрывается при фокусе
+defineProps({ compact: Boolean });
+
 const router = useRouter();
 const q = ref('');
 const items = ref([]);
@@ -70,7 +73,7 @@ onBeforeUnmount(() => { document.removeEventListener('mousedown', outside); docu
 </script>
 
 <template>
-  <div ref="root" class="search">
+  <div ref="root" class="search" :class="{ 'has-q': !!q, 'search--compact': compact }">
     <v-text-field
       ref="input"
       v-model="q"
