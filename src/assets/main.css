@@ -40,11 +40,13 @@ h1, h2, h3, .page-title, .hs-title, .ah-title, .pc-title, .watch-ep, .profile-na
 @keyframes sk-pulse { 50% { opacity: 0.55; } }
 
 /* ---------- app bar ---------- */
+/* «стекло»: контент мягко просвечивает под шапкой при прокрутке */
 .appbar.v-app-bar {
-  background: rgba(13, 14, 18, 0.96) !important;
-  border-bottom: 1px solid var(--line) !important;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35) !important;
-  transition: background-color 0.25s, border-color 0.25s, box-shadow 0.25s !important;
+  background: rgba(13, 14, 18, 0.74) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: none !important;
+  transition: background-color 0.25s, border-color 0.25s !important;
 }
 .appbar.appbar--clear { background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent) !important; border-color: transparent !important; box-shadow: none !important; }
 .appbar .v-toolbar__content { padding: 0; overflow: visible; }
@@ -63,7 +65,12 @@ h1, h2, h3, .page-title, .hs-title, .ah-title, .pc-title, .watch-ep, .profile-na
 .logo { display: inline-flex; align-items: center; gap: 12px; justify-self: start; }
 /* знак бренда (SVG «Y» со звёздочкой) */
 .logo-mark { display: block; flex-shrink: 0; border-radius: 22%; box-shadow: 0 6px 18px rgba(var(--v-theme-primary), 0.35); }
-.logo-text { font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em; }
+.logo-text { font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em; line-height: 1; }
+/* телефон: знак + название, справа поиск и аватар */
+.appbar--m .logo { gap: 10px; padding: 5px 4px 5px 0; margin: -5px -4px -5px 0; } /* зона нажатия ~44px */
+.appbar--m .logo-text { font-size: 1.22rem; }
+.appbar--m .appbar-actions { gap: 2px; }
+.appbar--m .appbar-icon.v-btn { width: 44px; height: 44px; color: rgb(var(--v-theme-on-surface)); }
 .logo-text span { background: linear-gradient(90deg, #B8AEFF, #8B7CFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .nav-pill {
@@ -243,19 +250,6 @@ h1, h2, h3, .page-title, .hs-title, .ah-title, .pc-title, .watch-ep, .profile-na
 kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font-size: 12px; font-family: inherit; }
 .desc { white-space: pre-line; color: #d0d4dc; font-size: 1.02rem; line-height: 1.7; }
 
-/* нижняя навигация: 5 кнопок должны помещаться в 320px */
-.v-bottom-navigation .v-btn { min-width: 0 !important; flex: 1 1 0 !important; padding: 0 2px !important; font-size: 0.72rem; letter-spacing: 0; }
-.bottom-nav.v-bottom-navigation {
-  /* линия сверху — тенью: рамка занимала 1px и выталкивала кнопки вниз */
-  border-top: 0 !important; box-shadow: inset 0 1px 0 var(--line) !important; transition: transform 0.25s ease !important;
-  /* полоска «домой» и закругления iPhone: кнопки выше и не у самых краёв (высота добавлена в BottomNav) */
-  padding: 0 var(--sar) var(--sab) var(--sal);
-}
-.bottom-nav .v-bottom-navigation__content { height: 62px !important; }
-.bottom-nav .v-bottom-navigation__content > .v-btn { height: 62px !important; }
-/* уезжает вниз сдвигом: место в раскладке остаётся, контент не прыгает */
-.bottom-nav--away.v-bottom-navigation { transform: translateY(calc(100% + 2px)) !important; }
-
 /* =====================================================================
    Сенсорные экраны: зоны нажатия не меньше ~40px, сам вид элементов не меняется
    ===================================================================== */
@@ -312,4 +306,68 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
   .rail-more.v-btn { padding: 0 6px 0 10px !important; margin-right: -6px; }
   .page { padding-top: 24px; }
   .page-title { margin-bottom: 16px; }
+}
+/* =====================================================================
+   Первый блок главной на телефоне и планшете: карточки листаются пальцем
+   ===================================================================== */
+.mh { margin: 14px 0 6px; }
+.mh-head { display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter); margin-bottom: 12px; min-height: 30px; }
+.mh-head h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; }
+.mh-count { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mh-track {
+  display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter); padding: 2px var(--gutter) 8px; scrollbar-width: none;
+}
+.mh-track::-webkit-scrollbar { display: none; }
+/* следующая карточка выглядывает на ~30px — видно, что можно листать */
+.mh-card {
+  position: relative; flex: 0 0 calc(100% - 28px); aspect-ratio: 4 / 5; max-height: 66svh; border-radius: 22px; overflow: hidden;
+  scroll-snap-align: start; isolation: isolate; background: rgb(var(--v-theme-surface-variant)); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.mh-card:only-child { flex-basis: 100%; }
+.mh-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.mh-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 8, 12, 0) 28%, rgba(8, 8, 12, 0.55) 56%, rgba(8, 8, 12, 0.96) 100%); }
+.mh-link { position: absolute; inset: 0; z-index: 1; -webkit-tap-highlight-color: transparent; }
+.mh-body { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 16px; pointer-events: none; }
+.mh-body .v-btn, .mh-body button { pointer-events: auto; }
+.mh-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.mh-tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 800;
+  background: rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff;
+}
+.mh-tag--accent { background: rgba(var(--v-theme-primary), 0.9); }
+.mh-title { margin-top: 10px; font-size: 1.55rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); overflow-wrap: break-word; }
+.mh-meta { margin-top: 6px; color: rgba(255, 255, 255, 0.78); font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.75); white-space: nowrap; }
+.mh-bar { flex: 1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.mh-bar i { display: block; height: 100%; background: rgb(var(--v-theme-primary)); border-radius: 4px; }
+.mh-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.mh-play.v-btn { flex: 1 1 auto; min-width: 0; font-weight: 800; }
+.mh-play .v-btn__content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mh-round {
+  width: 48px; height: 48px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; border: 0; cursor: pointer; color: #fff;
+  background: rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: transform 0.15s, background-color 0.15s;
+}
+.mh-round:active { transform: scale(0.92); }
+.mh-round.on { color: #C9C1FF; background: rgba(var(--v-theme-primary), 0.3); }
+.mh-dots { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+.mh-dot { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 99px; background: rgba(255, 255, 255, 0.25); cursor: pointer; transition: width 0.2s, background-color 0.2s; }
+.mh-dot.on { width: 18px; background: rgb(var(--v-theme-primary)); }
+/* сенсорный экран: точки маленькие, но нажимать удобно */
+@media (pointer: coarse) { .mh-dot { position: relative; } .mh-dot::after { content: ''; position: absolute; inset: -10px -4px; } }
+/* планшет: две карточки рядом; одна карточка — широкая и невысокая, а не на весь экран */
+@media (min-width: 600px) {
+  .mh-card { flex-basis: calc(50% - 22px); }
+  .mh-card:only-child { flex-basis: 100%; aspect-ratio: 16 / 9; max-height: 52svh; }
+}
+/* телефон горизонтально: низкие широкие карточки, целиком помещаются между шапкой и меню */
+@media (orientation: landscape) and (max-height: 500px) {
+  /* заголовок блока прячем: высота экрана дороже; карточка — ровно между шапкой и нижним меню */
+  .mh { margin-top: 10px; }
+  .mh-head { display: none; }
+  .mh-card { flex-basis: calc(50% - 22px); aspect-ratio: 16 / 10; max-height: calc(100svh - var(--v-layout-top, 56px) - var(--tabbar-space, 0px) - 22px); }
+  .mh-card:only-child { flex-basis: 100%; aspect-ratio: auto; height: calc(100svh - var(--v-layout-top, 56px) - var(--tabbar-space, 0px) - 22px); max-height: none; }
+  .mh-title { font-size: 1.25rem; margin-top: 6px; }
+  .mh-meta { display: none; }
+  .mh-actions { margin-top: 10px; }
 }

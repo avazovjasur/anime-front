@@ -268,10 +268,11 @@ const elementFsOk = () => !!(document.fullscreenEnabled || document.webkitFullsc
 // iPhone: кнопка «На весь экран» открывает системный плеер (по умолчанию) или плеер YumeFlix с поворотом
 const canElementFs = ref(true); // уточняется при монтировании
 const fsChoice = computed(() => isTouch && !canElementFs.value);
-const fsMode = ref(pref('yf_fs_mode', 'system')); // 'system' | 'custom'
+// ключ v2: прежний выбор сброшен — у всех снова системный плеер по умолчанию
+const fsMode = ref(pref('yf_fs_mode2', 'system')); // 'system' | 'custom'
 function setFsMode(m) {
   fsMode.value = m;
-  savePref('yf_fs_mode', m);
+  savePref('yf_fs_mode2', m);
 }
 async function toggleFs() {
   if (immersive.value) return exitImmersive();
@@ -317,15 +318,32 @@ function hidePwaHint(forever) {
   if (forever) savePref('yf_pwa_hint', '-1');
 }
 // запасной вариант: системный плеер iPhone — без панелей, но поворачивается только автоповоротом
+// Системный плеер iPhone — единственный способ показать видео на весь экран без чёлки, часов и батареи.
+// webkitEnterFullscreen работает, только когда у видео уже есть метаданные, а Safari на iPhone часто
+// не грузит видео до запуска. Тогда запускаем воспроизведение без playsinline: iPhone сам открывает его
+// в системном плеере (раньше в этом случае открывался наш плеер — с чёлкой).
+function setInline(v, on) {
+  if (on) { v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); }
+  else { v.removeAttribute('playsinline'); v.removeAttribute('webkit-playsinline'); }
+}
 function nativePlayer() {
   const v = video.value;
+  if (!v) return;
   if (immersive.value) exitImmersive();
-  try { v?.webkitEnterFullscreen?.(); } catch { enterImmersive(); } // видео ещё не готово — свой режим
+  if (v.readyState >= 1 && v.webkitEnterFullscreen) {
+    try { v.webkitEnterFullscreen(); return; } catch {}
+  }
+  setInline(v, false);
+  const p = v.play();
+  if (p?.catch) p.catch(() => setInline(v, true));
+  setTimeout(() => { if (!nativeFs.value) setInline(v, true); }, 4000); // не открылся — возвращаем как было
 }
 // системный плеер iPhone открыт/закрыт
 const nativeFs = ref(false);
 function onNativeFs(on) {
   nativeFs.value = on;
+  // сразу возвращаем playsinline: иначе при выходе из системного плеера iPhone ставит видео на паузу
+  if (video.value) setInline(video.value, true);
   if (!on) poke();
 }
 function exitImmersive() {

@@ -44,7 +44,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <v-app>
+  <!-- has-tabbar: на телефоне снизу плавающее меню — резервируем под него место -->
+  <v-app :class="{ 'has-tabbar': smAndDown }">
     <AppHeader />
     <v-main>
       <router-view v-slot="{ Component }">

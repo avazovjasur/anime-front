@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { useUserStore } from '@/stores/user';
-import { fmtTime, score, scoreColor } from '@/utils';
+import { score, scoreColor, watchInfo } from '@/utils';
 
 // Слайдер без автопрокрутки: листается только стрелками, миниатюрами, клавиатурой или свайпом
 const props = defineProps({
@@ -17,22 +17,7 @@ const it = computed(() => props.items[cur.value]);
 const total = computed(() => props.items.length);
 const go = (i) => (cur.value = (i + total.value) % total.value);
 
-function info(x) {
-  const p = x.progress;
-  if (!p) return { to: `/anime/${x.alias}`, btn: 'Смотреть', pct: 0 };
-  const hasNext = !!p.nextOrdinal && (!x.episodes_total || p.nextOrdinal <= x.episodes_total || x.is_ongoing);
-  const ord = hasNext ? p.nextOrdinal : p.ordinal;
-  const started = !hasNext && p.t >= 30; // меньше 30 с — считаем, что серия ещё не начата
-  return {
-    to: `/watch/${x.alias}/${ord}`,
-    btn: started ? `Продолжить ${ord} серию` : `Смотреть ${ord} серию`,
-    ord,
-    hasNext,
-    pct: hasNext || !p.d ? 0 : Math.min(100, (p.t / p.d) * 100),
-    left: hasNext ? '' : `осталось ${fmtTime(p.d - p.t)}`,
-    at: started ? `с ${fmtTime(p.t)}` : '',
-  };
-}
+const info = watchInfo;
 const cur_ = computed(() => info(it.value));
 
 function onKey(e) {

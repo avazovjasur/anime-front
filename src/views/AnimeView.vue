@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
+import { keepTabsInView } from '@/composables/tabs';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
@@ -16,6 +17,10 @@ const r = ref(null);
 const error = ref('');
 const expanded = ref(false);
 const reaction = ref(0);
+
+// вкладки переключаются без прыжков страницы (см. composables/tabs.js)
+const tabsAnchor = ref(null);
+watch(() => route.query.tab, () => nextTick(() => keepTabsInView(tabsAnchor.value)));
 
 const tab = computed({
   get: () => route.query.tab || (r.value && !r.value.episodes.length ? 'about' : 'episodes'),
@@ -230,7 +235,8 @@ function openAbout() {
 
     <!-- ===== вкладки ===== -->
     <div class="page pt-0">
-      <v-tabs v-model="tab" class="ah-tabs" show-arrows>
+      <div ref="tabsAnchor" />
+      <v-tabs v-model="tab" class="ah-tabs tabs-sticky" show-arrows>
         <v-tab v-if="r.episodes.length" value="episodes" prepend-icon="mdi-play-box-multiple-outline">
           Серии <span class="tab-count">{{ r.episodes.length }}</span>
         </v-tab>
@@ -242,6 +248,7 @@ function openAbout() {
       </v-tabs>
 
       <!-- серии -->
+      <div class="tab-body">
       <div v-if="tab === 'episodes' && r.episodes.length" class="tab-pane">
         <EpisodeBrowser :alias="r.alias" :episodes="r.episodes" :progress="r.user.episodes" :current-id="r.user.last?.epId" />
       </div>
@@ -312,6 +319,8 @@ function openAbout() {
           <AnimeCard v-for="it in r.similar" :key="it.id" :item="it" />
         </div>
       </div>
+      </div>
+
     </div>
   </template>
 </template>

@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { keepTabsInView } from '@/composables/tabs';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
@@ -49,6 +50,8 @@ const years = computed(() =>
 const genresNoEcchi = computed(() => (refs.value?.genres || []).filter((g) => g.id !== ECCHI));
 
 const setQuery = (patch) => router.replace({ path: '/top', query: { ...route.query, ...patch } });
+const tabsAnchor = ref(null);
+watch(() => route.query.tab, () => nextTick(() => keepTabsInView(tabsAnchor.value)));
 const setTab = (t) => router.replace({ path: '/top', query: { tab: t, ...(route.query.types && t !== 'movies' ? { types: route.query.types } : {}) } });
 
 const podium = computed(() => (items.value.length >= 3 ? items.value.slice(0, 3) : []));
@@ -112,6 +115,7 @@ onMounted(async () => {
     <div class="muted mb-6">Рейтинг Shikimori с поправкой на число голосов и популярность на AniLibria</div>
 
     <!-- разделы -->
+    <div ref="tabsAnchor" />
     <div class="top-tabs" role="tablist">
       <button
         v-for="t in TABS"

@@ -2,7 +2,9 @@
 import { ref, computed, onActivated } from 'vue';
 import { api } from '@/api';
 import { toast } from '@/composables/toast';
+import { useDisplay } from 'vuetify';
 import HeroSlider from '@/components/HeroSlider.vue';
+import MobileHero from '@/components/MobileHero.vue';
 import MediaRail from '@/components/MediaRail.vue';
 import AnimeCard from '@/components/AnimeCard.vue';
 import ContinueCard from '@/components/ContinueCard.vue';
@@ -10,6 +12,8 @@ import ErrorState from '@/components/ErrorState.vue';
 
 defineOptions({ name: 'HomeView' });
 
+// телефон и планшет — карточки, которые листаются пальцем; компьютер — большой слайдер
+const { mdAndUp } = useDisplay();
 const d = ref(null);
 const error = ref('');
 
@@ -43,7 +47,11 @@ async function dismiss(item) {
   <ErrorState v-if="error && !d" :message="error" @retry="load" />
 
   <template v-else-if="!d">
-    <section class="hs">
+    <section v-if="!mdAndUp" class="mh">
+      <div class="mh-head"><div class="sk" style="width: 210px; height: 26px; border-radius: 8px" /></div>
+      <div class="mh-track"><div class="mh-card sk" /><div class="mh-card sk" /></div>
+    </section>
+    <section v-else class="hs">
       <div class="hs-inner">
         <div class="hs-main">
           <div class="w-100" style="max-width: 620px">
@@ -60,7 +68,10 @@ async function dismiss(item) {
   </template>
 
   <template v-else>
-    <HeroSlider v-if="heroItems.length" :items="heroItems" :mode="heroMode" />
+    <template v-if="heroItems.length">
+      <HeroSlider v-if="mdAndUp" :items="heroItems" :mode="heroMode" />
+      <MobileHero v-else :items="heroItems" :mode="heroMode" />
+    </template>
 
     <!-- полная лента нужна, только если в слайдер влезло не всё -->
     <MediaRail v-if="d.continue.length > 8" title="Продолжить просмотр" icon="mdi-history" wide more="/me">

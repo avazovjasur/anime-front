@@ -2,13 +2,25 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { useDisplay } from 'vuetify';
-import { safe } from '@/composables/safeArea';
+import { useUserStore } from '@/stores/user';
+import UserAvatar from './UserAvatar.vue';
 
+// Нижнее меню телефона: плавающая «стеклянная» панель. Место под неё резервирует класс .has-tabbar (App.vue),
+// отступ от полоски «домой» iPhone — в CSS (--tabbar-bottom); на Samsung панель просто парит над краем.
 const route = useRoute();
+const user = useUserStore();
 const { height } = useDisplay();
 
-// при прокрутке вниз меню уезжает и освобождает экран, при прокрутке вверх возвращается.
-// Прячем сдвигом (transform), место под меню в раскладке остаётся — страница не прыгает
+const tabs = [
+  { to: '/', label: 'Главная', on: 'mdi-home-variant', off: 'mdi-home-variant-outline' },
+  { to: '/catalog', label: 'Каталог', on: 'mdi-view-grid', off: 'mdi-view-grid-outline' },
+  { to: '/top', label: 'Топ', on: 'mdi-trophy', off: 'mdi-trophy-outline' },
+  { to: '/schedule', label: 'Расписание', on: 'mdi-calendar-clock', off: 'mdi-calendar-clock-outline' },
+  { to: '/me', label: 'Профиль', on: 'mdi-account-circle', off: 'mdi-account-circle-outline', me: true },
+];
+const isOn = (t) => (t.to === '/' ? route.path === '/' : route.path.startsWith(t.to));
+
+// при прокрутке вниз панель уезжает и освобождает экран, при прокрутке вверх возвращается
 const away = ref(false);
 let lastY = 0;
 function onScroll() {
@@ -23,18 +35,26 @@ onMounted(() => { lastY = window.scrollY; window.addEventListener('scroll', onSc
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll));
 watch(() => route.fullPath, () => { away.value = false; lastY = 0; });
 
-// 62px кнопок + полоска «домой» на iPhone (на Samsung — 0)
-const navHeight = computed(() => 62 + Math.round(safe.bottom));
 // телефон в горизонтальном положении на странице просмотра: весь экран отдаём плееру
 const hidden = computed(() => away.value || (route.name === 'watch' && height.value < 500));
 </script>
 
 <template>
-  <v-bottom-navigation grow color="primary" bg-color="surface" :height="navHeight" class="bottom-nav" :class="{ 'bottom-nav--away': hidden }">
-    <v-btn to="/" exact><v-icon>mdi-home-variant</v-icon><span>Главная</span></v-btn>
-    <v-btn to="/catalog"><v-icon>mdi-view-grid</v-icon><span>Каталог</span></v-btn>
-    <v-btn to="/top"><v-icon>mdi-trophy</v-icon><span>Топ</span></v-btn>
-    <v-btn to="/schedule"><v-icon>mdi-calendar-clock</v-icon><span>Расписание</span></v-btn>
-    <v-btn to="/me"><v-icon>mdi-account-circle</v-icon><span>Профиль</span></v-btn>
-  </v-bottom-navigation>
+  <nav class="tabbar bottom-nav" :class="{ 'tabbar--away': hidden }" aria-label="Разделы">
+    <router-link
+      v-for="t in tabs"
+      :key="t.to"
+      :to="t.to"
+      class="tabbar-item"
+      :class="{ on: isOn(t) }"
+      :aria-current="isOn(t) ? 'page' : undefined"
+      draggable="false"
+    >
+      <span class="tabbar-ico">
+        <UserAvatar v-if="t.me && !user.isGuest" :account="user.account" :size="26" />
+        <v-icon v-else size="24">{{ isOn(t) ? t.on : t.off }}</v-icon>
+      </span>
+      <span class="tabbar-label">{{ t.label }}</span>
+    </router-link>
+  </nav>
 </template>

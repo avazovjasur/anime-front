@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { keepTabsInView } from '@/composables/tabs';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
@@ -21,6 +22,10 @@ const tab = computed({
   get: () => route.query.tab || 'continue',
   set: (t) => router.replace({ query: { tab: t } }),
 });
+
+// вкладки переключаются без прыжков страницы (см. composables/tabs.js)
+const tabsAnchor = ref(null);
+watch(() => route.query.tab, () => nextTick(() => keepTabsInView(tabsAnchor.value)));
 
 async function load() {
   error.value = '';
@@ -118,7 +123,8 @@ async function set(patch) {
       </div>
     </div>
 
-    <v-tabs v-model="tab" class="ah-tabs" show-arrows>
+    <div ref="tabsAnchor" />
+    <v-tabs v-model="tab" class="ah-tabs tabs-sticky" show-arrows>
       <v-tab value="continue" prepend-icon="mdi-history">Продолжить</v-tab>
       <v-tab value="favorites" prepend-icon="mdi-heart-outline">Избранное</v-tab>
       <v-tab value="history" prepend-icon="mdi-clock-outline">История</v-tab>
@@ -126,6 +132,7 @@ async function set(patch) {
       <v-tab value="account" prepend-icon="mdi-shield-account-outline">Аккаунт</v-tab>
     </v-tabs>
 
+    <div class="tab-body">
     <ErrorState v-if="error" :message="error" @retry="load" />
     <div v-else-if="!me" class="grid wide"><div v-for="i in 3" :key="i" class="sk sk-wide" /></div>
 
@@ -203,5 +210,6 @@ async function set(patch) {
         </div>
       </div>
     </template>
+    </div>
   </div>
 </template>

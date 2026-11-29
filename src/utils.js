@@ -26,3 +26,22 @@ export const score = (r) => {
 export const scoreColor = (v) => (v >= 8 ? 'success' : v >= 7 ? 'warning' : 'grey');
 
 export const ECCHI = 23;
+
+// Что предложить по тайтлу: какую серию смотреть, с какого места и сколько осталось (слайдеры на главной)
+export function watchInfo(x) {
+  const p = x.progress;
+  if (!p) return { to: `/anime/${x.alias}`, btn: 'Смотреть', short: 'Смотреть', pct: 0 };
+  const hasNext = !!p.nextOrdinal && (!x.episodes_total || p.nextOrdinal <= x.episodes_total || x.is_ongoing);
+  const ord = hasNext ? p.nextOrdinal : p.ordinal;
+  const started = !hasNext && p.t >= 30; // меньше 30 с — считаем, что серия ещё не начата
+  return {
+    to: `/watch/${x.alias}/${ord}`,
+    btn: started ? `Продолжить ${ord} серию` : `Смотреть ${ord} серию`,
+    short: started ? 'Продолжить' : `${ord} серия`,
+    ord,
+    hasNext,
+    pct: hasNext || !p.d ? 0 : Math.min(100, (p.t / p.d) * 100),
+    left: hasNext ? '' : `осталось ${fmtTime(p.d - p.t)}`,
+    at: started ? `с ${fmtTime(p.t)}` : '',
+  };
+}

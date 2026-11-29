@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useDisplay } from 'vuetify';
 import SearchBox from './SearchBox.vue';
+import MobileSearch from './MobileSearch.vue';
 import UserAvatar from './UserAvatar.vue';
 import BrandMark from './BrandMark.vue';
 import { api } from '@/api';
@@ -38,7 +39,9 @@ const scrolled = ref(false);
 const onScroll = () => (scrolled.value = window.scrollY > 24);
 onMounted(() => { onScroll(); window.addEventListener('scroll', onScroll, { passive: true }); });
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll));
-const clear = computed(() => route.name === 'home' && !scrolled.value);
+// на телефоне первый блок главной — карточки под шапкой, прозрачная шапка там не нужна
+const clear = computed(() => mdAndUp.value && route.name === 'home' && !scrolled.value);
+const searchOpen = ref(false);
 
 const rolling = ref(false);
 async function random() {
@@ -72,11 +75,11 @@ async function toggleAdult(v) {
 </script>
 
 <template>
-  <v-app-bar flat :height="barHeight" class="appbar" :class="{ 'appbar--clear': clear }">
+  <v-app-bar flat :height="barHeight" class="appbar" :class="{ 'appbar--clear': clear, 'appbar--m': !mdAndUp }">
     <div class="appbar-grid">
       <router-link to="/" class="logo" aria-label="YumeFlix — на главную">
-        <BrandMark :size="40" class="logo-mark" />
-        <span class="logo-text d-none d-sm-inline">Yume<span>Flix</span></span>
+        <BrandMark :size="mdAndUp ? 40 : 34" class="logo-mark" />
+        <span class="logo-text">Yume<span>Flix</span></span>
       </router-link>
 
       <nav v-if="mdAndUp" class="nav-pill" aria-label="Основная навигация">
@@ -84,7 +87,9 @@ async function toggleAdult(v) {
       </nav>
 
       <div class="appbar-actions">
-        <SearchBox :compact="compactSearch" />
+        <SearchBox v-if="mdAndUp" :compact="compactSearch" />
+        <!-- телефон: поиск открывается на весь экран -->
+        <v-btn v-else icon variant="text" class="appbar-icon" aria-label="Поиск" @click="searchOpen = true"><v-icon size="26">mdi-magnify</v-icon></v-btn>
 
         <v-btn v-if="mdAndUp" icon variant="text" class="appbar-icon" :loading="rolling" aria-label="Случайное аниме" @click="random">
           <v-icon>mdi-dice-multiple-outline</v-icon>
@@ -153,4 +158,5 @@ async function toggleAdult(v) {
       </div>
     </div>
   </v-app-bar>
+  <MobileSearch v-if="!mdAndUp" v-model="searchOpen" />
 </template>
