@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import Hls from 'hls.js';
+import { useDisplay } from 'vuetify';
 import { fmtTime } from '@/utils';
 
 /**
@@ -41,6 +42,10 @@ const volume = ref(props.settings.volume ?? 1);
 const muted = ref(!!props.settings.muted);
 const rate = ref(props.settings.speed || 1);
 const fullscreen = ref(false);
+// Меню скорости/качества/настроек живут внутри плеера (чтобы работать в полноэкранном режиме).
+// Но на телефоне маленький плеер ниже самого меню, и рамка плеера его обрезала — тогда меню выводим поверх страницы
+const { xs, height: viewH } = useDisplay();
+const menuAttach = computed(() => (fullscreen.value || (!xs.value && viewH.value >= 500) ? wrap.value : false));
 const pip = ref(false);
 const error = ref('');
 const ended = ref(false);
@@ -632,7 +637,8 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="vp-bar">
-        <button v-if="hasPrev" class="vp-btn" title="Предыдущая серия (Shift+P)" aria-label="Предыдущая серия" @click="emit('prev')"><v-icon>mdi-skip-previous</v-icon></button>
+        <!-- на телефоне полоса узкая: «предыдущая» есть под плеером, громкость — кнопками телефона, скорость — в настройках -->
+        <button v-if="hasPrev" class="vp-btn d-none d-sm-inline-flex" title="Предыдущая серия (Shift+P)" aria-label="Предыдущая серия" @click="emit('prev')"><v-icon>mdi-skip-previous</v-icon></button>
         <button class="vp-btn vp-btn-main" :title="playing ? 'Пауза (K)' : 'Смотреть (K)'" :aria-label="playing ? 'Пауза' : 'Смотреть'" @click="toggle">
           <v-icon size="30">{{ playing ? 'mdi-pause' : ended ? 'mdi-replay' : 'mdi-play' }}</v-icon>
         </button>
@@ -640,7 +646,7 @@ onBeforeUnmount(() => {
         <button class="vp-btn d-none d-sm-inline-flex" title="−10 с (J)" aria-label="Назад на 10 секунд" @click="seekBy(-10)"><v-icon>mdi-rewind-10</v-icon></button>
         <button class="vp-btn d-none d-sm-inline-flex" title="+10 с (L)" aria-label="Вперёд на 10 секунд" @click="seekBy(10)"><v-icon>mdi-fast-forward-10</v-icon></button>
 
-        <div class="vp-vol">
+        <div v-if="!isTouch" class="vp-vol">
           <button class="vp-btn" :title="muted ? 'Включить звук (M)' : 'Выключить звук (M)'" aria-label="Звук" @click="toggleMute"><v-icon>{{ volIcon }}</v-icon></button>
           <input
             class="vp-vol-range"
@@ -663,9 +669,9 @@ onBeforeUnmount(() => {
         </button>
 
         <!-- скорость -->
-        <v-menu :model-value="menu === 'speed'" :attach="wrap" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'speed' : null)">
+        <v-menu :model-value="menu === 'speed'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'speed' : null)">
           <template #activator="{ props: act }">
-            <button v-bind="act" class="vp-btn vp-text-btn" title="Скорость (Shift + < >)" aria-label="Скорость">{{ rate }}×</button>
+            <button v-bind="act" class="vp-btn vp-text-btn d-none d-sm-inline-flex" title="Скорость (Shift + < >)" aria-label="Скорость">{{ rate }}×</button>
           </template>
           <div class="vp-menu">
             <div class="vp-menu-title">Скорость</div>
@@ -676,7 +682,7 @@ onBeforeUnmount(() => {
         </v-menu>
 
         <!-- качество -->
-        <v-menu v-if="qualities.length > 1" :model-value="menu === 'quality'" :attach="wrap" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'quality' : null)">
+        <v-menu v-if="qualities.length > 1" :model-value="menu === 'quality'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'quality' : null)">
           <template #activator="{ props: act }">
             <button v-bind="act" class="vp-btn vp-text-btn" title="Качество" aria-label="Качество">
               {{ quality }}p<span v-if="quality >= 1080" class="vp-hd">HD</span>
@@ -691,11 +697,18 @@ onBeforeUnmount(() => {
         </v-menu>
 
         <!-- настройки -->
-        <v-menu :model-value="menu === 'settings'" :attach="wrap" location="top end" offset="10" :close-on-content-click="false" @update:model-value="(v) => (menu = v ? 'settings' : null)">
+        <v-menu :model-value="menu === 'settings'" :attach="menuAttach" location="top end" offset="10" :close-on-content-click="false" @update:model-value="(v) => (menu = v ? 'settings' : null)">
           <template #activator="{ props: act }">
             <button v-bind="act" class="vp-btn" title="Настройки" aria-label="Настройки"><v-icon>mdi-cog-outline</v-icon></button>
           </template>
           <div class="vp-menu vp-menu-wide">
+            <!-- скорость на телефоне живёт здесь (в полосе управления для неё нет места) -->
+            <div class="d-sm-none">
+              <div class="vp-menu-title">Скорость</div>
+              <div class="vp-speed-row">
+                <button v-for="s in SPEEDS" :key="s" class="vp-chip" :class="{ on: s === rate }" @click="setRate(s)">{{ s }}×</button>
+              </div>
+            </div>
             <div class="vp-menu-title">Настройки</div>
             <label class="vp-menu-switch">
               <span>Автовоспроизведение<small>следующая серия через 8 с</small></span>
@@ -709,7 +722,7 @@ onBeforeUnmount(() => {
               <span>Пропускать эндинг<small>сразу к следующей серии</small></span>
               <v-switch :model-value="settings.autoskipEnding" density="compact" @update:model-value="(v) => emit('settings', { autoskipEnding: v })" />
             </label>
-            <button class="vp-menu-item" @click="help = true"><v-icon size="18">mdi-keyboard-outline</v-icon> Горячие клавиши <kbd class="ml-auto">?</kbd></button>
+            <button v-if="!isTouch" class="vp-menu-item" @click="help = true"><v-icon size="18">mdi-keyboard-outline</v-icon> Горячие клавиши <kbd class="ml-auto">?</kbd></button>
           </div>
         </v-menu>
 

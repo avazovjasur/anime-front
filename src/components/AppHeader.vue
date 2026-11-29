@@ -11,7 +11,9 @@ import { useUserStore } from '@/stores/user';
 const route = useRoute();
 const router = useRouter();
 const user = useUserStore();
-const { mdAndUp, width } = useDisplay();
+const { mdAndUp, width, height } = useDisplay();
+// шапка: 76px на компьютере, 64px на телефоне и планшете, 56px на телефоне в горизонтальном положении (экран низкий)
+const barHeight = computed(() => (mdAndUp.value ? 76 : height.value < 500 ? 56 : 64));
 // рядом с меню из пяти пунктов открытому полю поиска не хватает места до 1280px,
 // а гостю (у него ещё кнопка «Войти») — до 1600px. Тогда поиск сворачивается в кнопку
 const compactSearch = computed(() => width.value >= 960 && (width.value < 1280 || (user.isGuest && width.value < 1600)));
@@ -61,7 +63,7 @@ async function toggleAdult(v) {
 </script>
 
 <template>
-  <v-app-bar flat height="76" class="appbar" :class="{ 'appbar--clear': clear }">
+  <v-app-bar flat :height="barHeight" class="appbar" :class="{ 'appbar--clear': clear }">
     <div class="appbar-grid">
       <router-link to="/" class="logo" aria-label="YumeFlix — на главную">
         <BrandMark :size="40" class="logo-mark" />

@@ -250,10 +250,10 @@ onBeforeUnmount(() => io?.disconnect());
         <v-card-text class="px-5">
           <CatalogFilters :f="f" :refs="refs" layout="sheet" @change="writeQuery" />
         </v-card-text>
-        <div class="d-flex ga-3 pa-4" style="border-top: 1px solid var(--line)">
+        <div class="filter-sheet-foot">
           <v-btn variant="tonal" size="large" :disabled="!filterCount" @click="reset">Сбросить</v-btn>
-          <v-btn color="primary" size="large" class="flex-grow-1" :loading="loading" @click="sheet = false">
-            Показать {{ total.toLocaleString('ru') }} {{ plural(total, 'тайтл', 'тайтла', 'тайтлов') }}
+          <v-btn color="primary" size="large" :loading="loading" @click="sheet = false">
+            Показать {{ total.toLocaleString('ru') }}<span class="d-none d-sm-inline">&nbsp;{{ plural(total, 'тайтл', 'тайтла', 'тайтлов') }}</span>
           </v-btn>
         </div>
       </v-card>

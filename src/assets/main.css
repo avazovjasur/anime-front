@@ -22,6 +22,8 @@ img { -webkit-user-drag: none; }
 .clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .clamp-4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* длинное слово в заголовке переносится, а не вылезает за край узкого экрана */
+h1, h2, h3, .page-title, .hs-title, .ah-title, .pc-title, .watch-ep, .profile-name, .acard-title, .ccard-title { overflow-wrap: break-word; }
 :focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); outline-offset: 3px; border-radius: 6px; }
 
 /* ---------- скелетоны: тот же размер, что у настоящих карточек ---------- */
@@ -150,7 +152,8 @@ img { -webkit-user-drag: none; }
 /* ---------- rails ---------- */
 .rail { margin: 36px 0; }
 .rail-head { display: flex; align-items: center; gap: 12px; padding: 0 var(--gutter); margin-bottom: 16px; min-height: 40px; }
-.rail-head h2 { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.01em; }
+.rail-head h2 { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.01em; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-head > .v-icon, .rail-more.v-btn { flex-shrink: 0; }
 .rail-track {
   display: flex; gap: var(--rail-gap); overflow-x: auto; overscroll-behavior-x: contain;
   padding: 4px var(--gutter) 8px; scrollbar-width: none; cursor: grab;
@@ -162,7 +165,8 @@ img { -webkit-user-drag: none; }
 .rail-track.dragging a { pointer-events: none; }
 
 /* ---------- карточка: картинку не трогаем, вся инфа под ней ---------- */
-.acard { position: relative; min-width: 0; }
+/* container: мета-строка подстраивается под ширину самой карточки, а не экрана */
+.acard { position: relative; min-width: 0; container-type: inline-size; }
 .acard-poster {
   display: block; position: relative; border-radius: var(--radius); overflow: hidden;
   background: rgb(var(--v-theme-surface-variant));
@@ -191,6 +195,11 @@ img { -webkit-user-drag: none; }
 .acard-meta > :last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .acard-score { color: rgb(var(--v-theme-on-surface)); font-weight: 700; gap: 3px; }
 .acard-score .v-icon { margin-top: -1px; }
+/* в узкой карточке (телефон) число серий не влезает и обрезалось на середине — убираем его целиком */
+@container (max-width: 190px) {
+  .acard-eps { display: none !important; }
+  .acard-meta > * + *::before { margin: 0 5px; }
+}
 
 .acard-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .acard-because { color: rgb(var(--v-theme-primary)); font-size: 0.8rem; margin-top: 8px; display: flex; gap: 4px; align-items: center; min-width: 0; }
@@ -223,8 +232,22 @@ img { -webkit-user-drag: none; }
 kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font-size: 12px; font-family: inherit; }
 .desc { white-space: pre-line; color: #d0d4dc; font-size: 1.02rem; line-height: 1.7; }
 
-/* нижняя навигация: 5 кнопок должны помещаться в 360px */
+/* нижняя навигация: 5 кнопок должны помещаться в 320px */
 .v-bottom-navigation .v-btn { min-width: 0 !important; flex: 1 1 0 !important; padding: 0 2px !important; font-size: 0.72rem; letter-spacing: 0; }
+.bottom-nav.v-bottom-navigation { border-top: 1px solid var(--line); transition: transform 0.25s ease !important; }
+/* уезжает вниз сдвигом: место в раскладке остаётся, контент не прыгает */
+.bottom-nav--away.v-bottom-navigation { transform: translateY(calc(100% + 2px)) !important; }
+
+/* =====================================================================
+   Сенсорные экраны: зоны нажатия не меньше ~40px, сам вид элементов не меняется
+   ===================================================================== */
+@media (pointer: coarse) {
+  /* сердечко и крестик на карточках: невидимая зона вокруг иконки */
+  /* ::before, а не ::after: ::after у Vuetify занят рамкой фокуса (и в нём pointer-events: none) */
+  .acard-fav.v-btn::before { content: ''; position: absolute; inset: -8px; }
+  /* маленькие чипы-ссылки (жанры) */
+  .v-chip.v-chip--link.v-chip--size-small { --v-chip-height: 32px; }
+}
 
 @media (max-width: 1280px) {
   .nav-item { padding: 9px 14px; }
@@ -236,8 +259,10 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
 }
 /* 959.98, а не 960: Vuetify показывает меню (mdAndUp) с 960px, и на ровно 960 обе раскладки включались разом */
 @media (max-width: 959.98px) {
-  .appbar-grid { grid-template-columns: auto 1fr; gap: 12px; }
-  .search { max-width: none; }
+  .appbar-grid { grid-template-columns: auto 1fr; gap: 12px; height: 100%; position: relative; }
+  .search { max-width: none; position: static; }
+  /* выпадашка поиска — на всю ширину под шапкой (от поля она уходила за правый край экрана) */
+  .search .search-pop.v-card { left: var(--gutter); right: var(--gutter); top: calc(100% + 4px); min-width: 0; max-height: min(70vh, 520px); }
   .hs { height: auto; min-height: 520px; }
   .hs-inner { flex-direction: column; align-items: stretch; gap: 20px; }
   .hs-main { min-height: 300px; }
@@ -251,8 +276,22 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
   .hs-actions > .v-btn:nth-child(2) { flex: 1 1 0; }
   .grid { gap: 26px 14px; }
 }
+/* планшет: 3 карточки в ряд (раньше minmax(46vw) давал одну огромную карточку на всю ширину) */
+@media (min-width: 600.02px) and (max-width: 860px) {
+  .grid:not(.wide) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rail-track > * { flex-basis: 28vw; }
+  .rail-track.wide > * { flex-basis: 44vw; }
+}
 @media (max-width: 600px) {
   /* на телефоне каталог/избранное — ровно 2 колонки (minmax не помещал две и давал одну огромную) */
   .grid:not(.wide) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.wide { grid-template-columns: 1fr; }
+  .rail { margin: 28px 0; }
+  .rail-head { gap: 8px; margin-bottom: 12px; }
+  .rail-head h2 { font-size: 1.25rem; }
+  .rail-head > .v-icon { font-size: 22px; width: 22px; height: 22px; }
+  .rail-more.v-btn { padding: 0 6px 0 10px !important; margin-right: -6px; }
+  .page { padding-top: 24px; }
+  .page-title { margin-bottom: 16px; }
 }

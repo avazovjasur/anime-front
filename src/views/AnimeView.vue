@@ -197,12 +197,14 @@ function openAbout() {
             <v-btn v-else size="x-large" disabled prepend-icon="mdi-timer-sand">Серий пока нет</v-btn>
             <v-btn
               size="x-large"
+              class="ah-fav"
               :variant="user.isFav(r.id) ? 'flat' : 'tonal'"
               :color="user.isFav(r.id) ? 'primary' : undefined"
               :prepend-icon="user.isFav(r.id) ? 'mdi-heart' : 'mdi-heart-outline'"
+              :aria-label="user.isFav(r.id) ? 'Убрать из избранного' : 'В избранное'"
               @click="user.toggleFav(r.id)"
             >
-              {{ user.isFav(r.id) ? 'В избранном' : 'В избранное' }}
+              <span class="ah-fav-label">{{ user.isFav(r.id) ? 'В избранном' : 'В избранное' }}</span>
             </v-btn>
             <div class="ah-icons">
               <v-btn size="x-large" variant="tonal" class="square-btn" :color="reaction > 0 ? 'success' : undefined" aria-label="Нравится" @click="react(1)">

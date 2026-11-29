@@ -109,7 +109,10 @@ onBeforeUnmount(() => ro?.disconnect());
       <v-spacer />
 
       <template v-if="!loading">
-        <v-btn v-if="more" :to="more" variant="text" append-icon="mdi-chevron-right" class="muted">Смотреть все</v-btn>
+        <!-- на телефоне коротко «Все», чтобы заголовок ленты не переносился на 2–3 строки -->
+        <v-btn v-if="more" :to="more" variant="text" append-icon="mdi-chevron-right" class="muted rail-more">
+          <span class="d-sm-none">Все</span><span class="d-none d-sm-inline">Смотреть все</span>
+        </v-btn>
         <template v-if="mdAndUp && pos.total > pos.to - pos.from + 1">
           <span class="muted text-no-wrap mx-1" style="font-size: 0.85rem; min-width: 64px; text-align: right">
             {{ pos.from }}–{{ pos.to }} из {{ pos.total }}

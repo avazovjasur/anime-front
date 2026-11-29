@@ -1,5 +1,33 @@
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
+import { useDisplay } from 'vuetify';
+
+const route = useRoute();
+const { height } = useDisplay();
+
+// при прокрутке вниз меню уезжает и освобождает экран, при прокрутке вверх возвращается.
+// Прячем сдвигом (transform), место под меню в раскладке остаётся — страница не прыгает
+const away = ref(false);
+let lastY = 0;
+function onScroll() {
+  const y = window.scrollY;
+  const d = y - lastY;
+  if (y < 80) away.value = false;
+  else if (d > 8) away.value = true;
+  else if (d < -8) away.value = false;
+  if (Math.abs(d) > 8 || y < 80) lastY = y;
+}
+onMounted(() => { lastY = window.scrollY; window.addEventListener('scroll', onScroll, { passive: true }); });
+onBeforeUnmount(() => window.removeEventListener('scroll', onScroll));
+watch(() => route.fullPath, () => { away.value = false; lastY = 0; });
+
+// телефон в горизонтальном положении на странице просмотра: весь экран отдаём плееру
+const hidden = computed(() => away.value || (route.name === 'watch' && height.value < 500));
+</script>
+
 <template>
-  <v-bottom-navigation grow color="primary" bg-color="surface" height="62" style="border-top: 1px solid var(--line)">
+  <v-bottom-navigation grow color="primary" bg-color="surface" height="62" class="bottom-nav" :class="{ 'bottom-nav--away': hidden }">
     <v-btn to="/" exact><v-icon>mdi-home-variant</v-icon><span>Главная</span></v-btn>
     <v-btn to="/catalog"><v-icon>mdi-view-grid</v-icon><span>Каталог</span></v-btn>
     <v-btn to="/top"><v-icon>mdi-trophy</v-icon><span>Топ</span></v-btn>

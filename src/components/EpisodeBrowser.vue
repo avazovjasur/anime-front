@@ -1,6 +1,10 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
+import { useDisplay } from 'vuetify';
 import EpisodeList from './EpisodeList.vue';
+
+// на телефоне длинная подсказка обрезалась («Номер или назв»)
+const { xs } = useDisplay();
 
 // Обёртка над списком серий: диапазоны для длинных сериалов, поиск по номеру, сортировка
 const props = defineProps({
@@ -45,7 +49,7 @@ const showTools = computed(() => props.episodes.length > 12);
     <div v-if="showTools" class="ep-tools" :class="{ compact }">
       <v-text-field
         v-model="query"
-        placeholder="Номер или название"
+        :placeholder="xs ? 'Найти серию' : 'Номер или название'"
         prepend-inner-icon="mdi-magnify"
         density="compact"
         clearable

@@ -55,7 +55,7 @@ const meta = computed(() =>
       <span v-if="s && !subtitle" class="acard-score">
         <v-icon :color="scoreColor(+s)" size="14">mdi-star</v-icon>{{ s }}
       </span>
-      <span v-for="m in meta" :key="m" class="acard-meta-item">{{ m }}</span>
+      <span v-for="m in meta" :key="m" class="acard-meta-item" :class="{ 'acard-eps': String(m).endsWith(' эп.') }">{{ m }}</span>
     </div>
 
     <div v-if="note || item.latest_episode || item.age_value === 'R18_PLUS'" class="acard-tags">
