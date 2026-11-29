@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from './PosterImg.vue';
 import { computed } from 'vue';
 import { fmtTime, ago } from '@/utils';
 
@@ -21,7 +22,7 @@ const meta = computed(() =>
 <template>
   <article class="acard">
     <router-link :to="to" class="ccard-thumb" draggable="false" :aria-label="`${item.title}, ${label}`">
-      <v-img :src="item.poster" :aspect-ratio="16 / 9" cover position="center 25%" :transition="false" draggable="false" />
+      <PosterImg :src="item.poster" :thumb="item.poster_thumb" :ratio="16 / 9" position="center 25%" />
     </router-link>
 
     <v-progress-linear class="acard-progress" :model-value="pct" color="primary" bg-color="white" bg-opacity="0.12" height="4" />

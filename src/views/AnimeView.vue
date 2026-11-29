@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from '@/components/PosterImg.vue';
 import { ref, computed, watch, nextTick } from 'vue';
 import { keepTabsInView } from '@/composables/tabs';
 import { useRoute, useRouter } from 'vue-router';
@@ -147,7 +148,7 @@ function openAbout() {
     <section class="ah">
       <div class="ah-bg" :style="{ backgroundImage: `url('${r.background || r.poster}')` }" />
       <div class="ah-inner">
-        <img class="ah-poster" :src="r.poster" :alt="r.title" draggable="false" />
+        <PosterImg class="ah-poster" :src="r.poster" :thumb="r.poster_thumb" :ratio="0.7" :alt="r.title" eager />
 
         <div class="ah-info">
           <nav class="ah-crumbs" aria-label="Навигация">

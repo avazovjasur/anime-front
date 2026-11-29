@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from '@/components/PosterImg.vue';
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { keepTabsInView } from '@/composables/tabs';
 import { useRoute, useRouter } from 'vue-router';
@@ -180,7 +181,7 @@ onMounted(async () => {
         <router-link v-for="(x, i) in podium" :key="x.id" :to="`/anime/${x.alias}`" class="podium-card" :class="`place-${i + 1}`">
           <div class="pc-bg" :style="{ backgroundImage: `url('${x.poster_small}')` }" />
           <div class="pc-place">{{ i + 1 }}</div>
-          <img class="pc-poster" :src="x.poster_small" alt="" draggable="false" />
+          <PosterImg class="pc-poster" :src="x.poster_small" :thumb="x.poster_thumb" :ratio="0.7" eager />
           <div class="pc-info">
             <div class="pc-title clamp-2">{{ x.title }}</div>
             <div class="pc-meta">{{ meta(x) }}</div>
@@ -199,7 +200,7 @@ onMounted(async () => {
         <div v-for="(x, i) in rest" :key="x.id" class="trow">
           <div class="n">{{ i + podium.length + 1 }}</div>
           <router-link :to="`/anime/${x.alias}`" class="trow-poster" draggable="false">
-            <img :src="x.poster_small" alt="" loading="lazy" draggable="false" />
+            <PosterImg :src="x.poster_small" :thumb="x.poster_thumb" :ratio="0.7" />
           </router-link>
           <div style="min-width: 0">
             <router-link :to="`/anime/${x.alias}`" class="trow-title ellipsis">{{ x.title }}</router-link>

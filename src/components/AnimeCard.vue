@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from './PosterImg.vue';
 import { computed } from 'vue';
 import { useUserStore } from '@/stores/user';
 import { score, scoreColor } from '@/utils';
@@ -28,7 +29,7 @@ const meta = computed(() =>
   <article class="acard">
     <!-- постер: без оверлеев и эффектов — картинку ничего не перекрывает -->
     <router-link :to="to" class="acard-poster" draggable="false" :aria-label="item.title">
-      <v-img :src="item.poster_small || item.poster" :aspect-ratio="0.7" cover :transition="false" draggable="false" />
+      <PosterImg :src="item.poster_small || item.poster" :thumb="item.poster_thumb" :ratio="0.7" />
     </router-link>
 
     <v-progress-linear v-if="progress" class="acard-progress" :model-value="progress" color="primary" bg-color="white" bg-opacity="0.12" height="4" />

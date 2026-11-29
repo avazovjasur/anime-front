@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from './PosterImg.vue';
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useUserStore } from '@/stores/user';
 import { score, scoreColor, watchInfo } from '@/utils';
@@ -48,7 +49,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf));
 
     <div ref="track" class="mh-track" @scroll.passive="onScroll">
       <article v-for="({ x, i }, n) in cards" :key="x.id" class="mh-card">
-        <img class="mh-img" :src="x.poster" alt="" :loading="n > 1 ? 'lazy' : 'eager'" draggable="false" />
+        <PosterImg class="mh-img" :src="x.poster" :thumb="x.poster_thumb" :ratio="0" position="center 22%" :eager="n < 2" />
         <span class="mh-shade" />
         <!-- вся карточка — ссылка на тайтл; кнопки поверх неё -->
         <router-link :to="`/anime/${x.alias}`" class="mh-link" :aria-label="x.title" draggable="false" />

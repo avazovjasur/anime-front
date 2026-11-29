@@ -1,4 +1,5 @@
 <script setup>
+import PosterImg from './PosterImg.vue';
 import { ref, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/api';
@@ -96,7 +97,7 @@ function submit() {
         <template v-if="q.trim().length >= 2">
           <div v-if="items.length" class="msearch-list">
             <button v-for="it in items" :key="it.id" class="msearch-row" @click="go(it)">
-              <img :src="it.poster_small || it.poster" alt="" loading="lazy" />
+              <PosterImg class="msearch-img" :src="it.poster_small || it.poster" :thumb="it.poster_thumb" :ratio="0.7" />
               <span class="msearch-text">
                 <b class="clamp-2">{{ it.title }}</b>
                 <small>
@@ -130,7 +131,7 @@ function submit() {
             <div class="msearch-list">
               <button v-for="(it, i) in popular" :key="it.id" class="msearch-row" @click="go(it)">
                 <span class="msearch-rank">{{ i + 1 }}</span>
-                <img :src="it.poster_small || it.poster" alt="" loading="lazy" />
+                <PosterImg class="msearch-img" :src="it.poster_small || it.poster" :thumb="it.poster_thumb" :ratio="0.7" />
                 <span class="msearch-text">
                   <b class="clamp-2">{{ it.title }}</b>
                   <small>{{ [it.year, it.type].filter(Boolean).join(' · ') }}</small>

@@ -325,7 +325,7 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
   scroll-snap-align: start; isolation: isolate; background: rgb(var(--v-theme-surface-variant)); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
 }
 .mh-card:only-child { flex-basis: 100%; }
-.mh-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.pimg.mh-img { position: absolute; inset: 0; width: 100%; height: 100%; } /* постер на всю карточку (поверх — затемнение и текст) */
 .mh-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 8, 12, 0) 28%, rgba(8, 8, 12, 0.55) 56%, rgba(8, 8, 12, 0.96) 100%); }
 .mh-link { position: absolute; inset: 0; z-index: 1; -webkit-tap-highlight-color: transparent; }
 .mh-body { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 16px; pointer-events: none; }
@@ -370,4 +370,21 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
   .mh-title { font-size: 1.25rem; margin-top: 6px; }
   .mh-meta { display: none; }
   .mh-actions { margin-top: 10px; }
+}
+
+/* =====================================================================
+   Постер «проявляется» (как BlurHash в Wolt): размытая крошечная версия → чёткая картинка
+   ===================================================================== */
+.pimg { position: relative; overflow: hidden; background: rgb(var(--v-theme-surface-variant)); }
+.pimg > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.pimg-ph { filter: blur(12px) saturate(1.4); transform: scale(1.15); transition: opacity 0.6s ease 0.15s; }
+.pimg-main {
+  opacity: 0; filter: blur(18px) saturate(1.3); transform: scale(1.06);
+  transition: opacity 0.5s ease, filter 0.85s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pimg--on .pimg-main { opacity: 1; filter: none; transform: none; }
+.pimg--on .pimg-ph { opacity: 0; }
+.pimg--instant .pimg-main { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pimg-main { filter: none; transform: none; transition: opacity 0.3s ease; }
 }
