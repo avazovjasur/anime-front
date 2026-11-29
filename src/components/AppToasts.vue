@@ -19,7 +19,7 @@ function act() {
     color="surface-bright"
     rounded="lg"
     elevation="12"
-    style="margin-bottom: 70px"
+    style="margin-bottom: calc(70px + var(--sab))"
     @update:model-value="(v) => { toastState.open = v; onUpdate(v); }"
   >
     <div class="d-flex align-center ga-3">

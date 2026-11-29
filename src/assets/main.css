@@ -1,4 +1,9 @@
 :root {
+  /* безопасные зоны экрана: чёлка/Dynamic Island, закругления, полоска «домой» (на Samsung и ПК — 0) */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
   --gutter: clamp(16px, 4vw, 56px);
   --card-w: clamp(168px, 16vw, 236px);
   --card-wide-w: clamp(290px, 28vw, 400px);
@@ -44,7 +49,13 @@ h1, h2, h3, .page-title, .hs-title, .ah-title, .pc-title, .watch-ep, .profile-na
 .appbar.appbar--clear { background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent) !important; border-color: transparent !important; box-shadow: none !important; }
 .appbar .v-toolbar__content { padding: 0; overflow: visible; }
 .appbar.v-toolbar, .appbar .v-toolbar__content { overflow: visible !important; } /* иначе выпадашка поиска обрезается */
-.appbar-grid { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 0 var(--gutter); }
+.appbar-grid {
+  width: 100%; height: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px;
+  /* сверху — строка состояния (высота добавлена к шапке в AppHeader), по бокам — вырез в горизонтальном положении */
+  padding: var(--sat) max(var(--gutter), calc(var(--sar) + 8px)) 0 max(var(--gutter), calc(var(--sal) + 8px));
+}
+/* контент страницы не заходит под вырез и закругления в горизонтальном положении */
+.v-application__wrap { padding-left: var(--sal); padding-right: var(--sar); }
 .appbar-actions { justify-self: end; display: flex; align-items: center; gap: 6px; width: 100%; justify-content: flex-end; }
 .appbar-icon.v-btn { color: rgba(var(--v-theme-on-surface), 0.8); }
 .appbar-icon.v-btn:hover { color: rgb(var(--v-theme-on-surface)); }
@@ -234,7 +245,14 @@ kbd { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); bord
 
 /* нижняя навигация: 5 кнопок должны помещаться в 320px */
 .v-bottom-navigation .v-btn { min-width: 0 !important; flex: 1 1 0 !important; padding: 0 2px !important; font-size: 0.72rem; letter-spacing: 0; }
-.bottom-nav.v-bottom-navigation { border-top: 1px solid var(--line); transition: transform 0.25s ease !important; }
+.bottom-nav.v-bottom-navigation {
+  /* линия сверху — тенью: рамка занимала 1px и выталкивала кнопки вниз */
+  border-top: 0 !important; box-shadow: inset 0 1px 0 var(--line) !important; transition: transform 0.25s ease !important;
+  /* полоска «домой» и закругления iPhone: кнопки выше и не у самых краёв (высота добавлена в BottomNav) */
+  padding: 0 var(--sar) var(--sab) var(--sal);
+}
+.bottom-nav .v-bottom-navigation__content { height: 62px !important; }
+.bottom-nav .v-bottom-navigation__content > .v-btn { height: 62px !important; }
 /* уезжает вниз сдвигом: место в раскладке остаётся, контент не прыгает */
 .bottom-nav--away.v-bottom-navigation { transform: translateY(calc(100% + 2px)) !important; }
 
