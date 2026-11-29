@@ -16,8 +16,9 @@ defineProps({
   airplay: Boolean,
   sleep: Number, // 0 — выкл, -1 — до конца серии, иначе минуты, на которые поставлен
   sleepLeft: Number, // осталось минут
+  browserTab: Boolean, // iPhone в обычной вкладке браузера
 });
-const emit = defineEmits(['rate', 'quality', 'settings', 'fill', 'rotate', 'flip', 'pip', 'airplay', 'sleep']);
+const emit = defineEmits(['rate', 'quality', 'settings', 'fill', 'rotate', 'flip', 'pip', 'airplay', 'sleep', 'hint', 'native']);
 const SLEEP = [
   { v: 0, l: 'Выкл' },
   { v: 15, l: '15 мин' },
@@ -43,7 +44,7 @@ const SLEEP = [
       </div>
     </template>
 
-    <template v-if="canFill || canRotate || pipSupported || airplay">
+    <template v-if="canFill || canRotate || pipSupported || airplay || browserTab">
     <div class="ps-title">Экран</div>
     <div class="ps-row">
       <button v-if="canFill" class="vp-chip" :class="{ on: fill }" @click="emit('fill', !fill)">
@@ -55,6 +56,8 @@ const SLEEP = [
       <button v-if="canRotate && rotated" class="vp-chip" @click="emit('flip')"><v-icon size="18">mdi-swap-horizontal</v-icon>Другой стороной</button>
       <button v-if="pipSupported" class="vp-chip" :class="{ on: pip }" @click="emit('pip')"><v-icon size="18">mdi-picture-in-picture-bottom-right</v-icon>Картинка в картинке</button>
       <button v-if="airplay" class="vp-chip" @click="emit('airplay')"><v-icon size="18">mdi-cast</v-icon>AirPlay</button>
+      <button v-if="browserTab" class="vp-chip" @click="emit('hint')"><v-icon size="18">mdi-cellphone-arrow-down</v-icon>Без панелей браузера</button>
+      <button v-if="browserTab" class="vp-chip" @click="emit('native')"><v-icon size="18">mdi-apple-ios</v-icon>Системный плеер</button>
     </div>
     </template>
 

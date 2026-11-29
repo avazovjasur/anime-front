@@ -6,6 +6,7 @@ import AppHeader from '@/components/AppHeader.vue';
 import BottomNav from '@/components/BottomNav.vue';
 import AgeGate from '@/components/AgeGate.vue';
 import AuthDialog from '@/components/AuthDialog.vue';
+import InstallDialog from '@/components/InstallDialog.vue';
 import AppToasts from '@/components/AppToasts.vue';
 import { useUserStore } from '@/stores/user';
 import { toast } from '@/composables/toast';
@@ -56,6 +57,7 @@ onMounted(async () => {
     <BottomNav v-if="smAndDown" />
     <AgeGate />
     <AuthDialog />
+    <InstallDialog />
     <AppToasts />
   </v-app>
 </template>

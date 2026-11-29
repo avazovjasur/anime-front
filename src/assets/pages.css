@@ -651,3 +651,26 @@ html.vp-noscroll, html.vp-noscroll body { overflow: hidden !important; overscrol
 .ps-help { display: grid; gap: 8px; color: rgba(255, 255, 255, 0.7); font-size: 0.88rem; line-height: 1.35; }
 .ps-help span { display: flex; align-items: flex-start; gap: 8px; }
 .ps-help .v-icon { margin-top: 1px; color: #B8AEFF; }
+
+/* подсказка «как убрать панели браузера» (iPhone) */
+.vp-hint {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(420px, calc(100% - 32px));
+  padding: 16px 18px; border-radius: 16px; background: rgba(18, 19, 24, 0.96); border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.vp-hint-title { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05rem; }
+.vp-hint-title .v-icon { color: #B8AEFF; }
+.vp-hint-text { margin-top: 6px; color: rgba(255, 255, 255, 0.8); font-size: 0.92rem; line-height: 1.45; }
+.vp-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.vp-hint-actions .vp-chip { margin: 0; height: 36px; padding: 0 16px; }
+.vp-hint-actions .vp-chip.on { background: rgb(var(--v-theme-primary)); border-color: rgb(var(--v-theme-primary)); }
+
+/* окно «Установить приложение» */
+.install-card { position: relative; border-radius: 20px !important; }
+.install-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.install-steps li { display: flex; align-items: flex-start; gap: 12px; line-height: 1.4; }
+.install-steps li > span:last-child { padding-top: 3px; }
+.install-steps small { display: block; color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+.install-n { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; background: rgba(var(--v-theme-primary), 0.18); color: #B8AEFF; }
+.install-ico { color: #B8AEFF; vertical-align: -4px; }
+.install-done { display: flex; align-items: center; gap: 8px; justify-content: center; font-weight: 700; }

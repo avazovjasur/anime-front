@@ -7,6 +7,7 @@ import UserAvatar from './UserAvatar.vue';
 import BrandMark from './BrandMark.vue';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
+import { isStandalone, installOpen } from '@/composables/install';
 
 const route = useRoute();
 const router = useRouter();
@@ -54,6 +55,12 @@ const menu = [
   { to: '/me?tab=favorites', icon: 'mdi-heart-outline', title: 'Избранное' },
   { to: '/me?tab=settings', icon: 'mdi-cog-outline', title: 'Настройки' },
 ];
+const standalone = isStandalone();
+const menuOpen = ref(false);
+function openInstall() {
+  menuOpen.value = false;
+  installOpen.value = true;
+}
 const methodsCount = computed(() => Object.values(user.account?.methods || {}).filter(Boolean).length);
 async function toggleAdult(v) {
   if (v) await user.requireAdult();
@@ -85,7 +92,7 @@ async function toggleAdult(v) {
         <!-- гость: заметная кнопка входа -->
         <v-btn v-if="user.isGuest && mdAndUp" color="primary" variant="flat" class="ml-1" prepend-icon="mdi-login" @click="user.openAuth('login')">Войти</v-btn>
 
-        <v-menu location="bottom end" offset="10" :close-on-content-click="false">
+        <v-menu v-model="menuOpen" location="bottom end" offset="10" :close-on-content-click="false">
           <template #activator="{ props }">
             <v-btn v-bind="props" icon variant="text" class="appbar-icon" aria-label="Профиль">
               <UserAvatar :account="user.account" :size="38" />
@@ -128,6 +135,8 @@ async function toggleAdult(v) {
               <!-- :active="false": роутер игнорирует ?tab=, и все ссылки на /me подсвечивались бы как активные -->
               <v-list-item v-for="m in menu" :key="m.to" :to="m.to" :active="false" :prepend-icon="m.icon" :title="m.title" rounded="lg" />
               <v-list-item v-if="!user.isGuest" to="/me?tab=account" :active="false" prepend-icon="mdi-shield-account-outline" title="Аккаунт и вход" rounded="lg" />
+              <!-- как приложение: без панелей браузера, видео на весь экран -->
+              <v-list-item v-if="!standalone" prepend-icon="mdi-cellphone-arrow-down" title="Установить приложение" rounded="lg" @click="openInstall" />
             </v-list>
             <v-divider class="my-1" />
             <v-list-item prepend-icon="mdi-alert-octagon-outline" title="Контент 18+" rounded="lg">

@@ -4,6 +4,7 @@ import Hls from 'hls.js';
 import { useDisplay } from 'vuetify';
 import { fmtTime } from '@/utils';
 import PlayerSettings from './PlayerSettings.vue';
+import { isStandalone, installOpen } from '@/composables/install';
 
 /**
  * Плеер с собственными контролами:
@@ -89,6 +90,9 @@ const drag = ref(null); // перемотка свайпом: { t, d }
 const airplay = ref(false);
 const sleep = ref(0); // таймер сна: 0 — выкл, -1 — конец серии, иначе минуты
 const sleepLeft = ref(null);
+// iPhone в обычной вкладке: панели браузера сайту не убрать — подсказываем про экран «Домой» (там их нет)
+const inBrowserTab = isIOS && !isStandalone();
+const pwaHint = ref(false);
 
 let hls = null;
 let netRetries = 0;
@@ -246,10 +250,27 @@ function enterImmersive() {
   // телефон вертикально, видео горизонтальное — сразу поворачиваем (если человек не отключал это раньше)
   rotated.value = portrait.value && wideVideo && pref('yf_rotate', '1') === '1';
   document.documentElement.classList.add('vp-noscroll');
+  // подсказка — первые 3 раза, пока не нажмут «Не показывать»
+  const shown = Number(pref('yf_pwa_hint', '0'));
+  if (inBrowserTab && shown >= 0 && shown < 3) {
+    pwaHint.value = true;
+    savePref('yf_pwa_hint', String(shown + 1));
+  }
   poke();
+}
+function hidePwaHint(forever) {
+  pwaHint.value = false;
+  if (forever) savePref('yf_pwa_hint', '-1');
+}
+// запасной вариант: системный плеер iPhone — без панелей, но поворачивается только автоповоротом
+function nativePlayer() {
+  const v = video.value;
+  exitImmersive();
+  v?.webkitEnterFullscreen?.();
 }
 function exitImmersive() {
   immersive.value = false;
+  pwaHint.value = false;
   rotated.value = false;
   locked.value = false;
   sheet.value = false;
@@ -289,6 +310,7 @@ const psProps = computed(() => ({
   airplay: airplay.value,
   sleep: sleep.value,
   sleepLeft: sleepLeft.value,
+  browserTab: inBrowserTab,
 }));
 const psEvents = {
   rate: (r) => setRate(r),
@@ -300,6 +322,9 @@ const psEvents = {
   pip: () => togglePip(),
   airplay: () => showAirplay(),
   sleep: (m) => setSleep(m),
+  // на весь экран — подсказка внутри плеера (поворачивается вместе с ним), иначе — окно с инструкцией
+  hint: () => { sheet.value = false; if (expanded.value) pwaHint.value = true; else installOpen.value = true; },
+  native: () => { sheet.value = false; nativePlayer(); },
 };
 
 // блокировка экрана: касания не ставят паузу и не перематывают, пока не нажмёшь «Разблокировать»
@@ -500,7 +525,7 @@ function seekKey(e) {
 
 // ---------- жесты на телефоне ----------
 // свайп влево/вправо — перемотка, удержание — 2×, щипок — заполнить экран, свайп вниз на весь экран — свернуть
-const SURFACE_SKIP = '.vp-controls, .vp-overlay, .vp-menu, .v-overlay, .vp-help, .vp-top, .vp-sheet-wrap, .vp-lock, button';
+const SURFACE_SKIP = '.vp-controls, .vp-overlay, .vp-menu, .v-overlay, .vp-help, .vp-top, .vp-sheet-wrap, .vp-lock, .vp-hint, button';
 const touches = new Map(); // pointerId -> {x, y} в координатах плеера
 let g = null; // текущий жест: { x, y, w, h, t0, mode }
 let pressTimer = null;
@@ -841,6 +866,19 @@ onBeforeUnmount(() => {
       <span class="vp-drag-d">{{ drag.d >= 0 ? '+' : '−' }}{{ fmtTime(Math.abs(drag.d)) }}</span>
       <span>{{ fmtTime(drag.t) }} <span class="muted">/ {{ fmtTime(duration) }}</span></span>
     </div>
+    <!-- iPhone в браузере: как убрать панели -->
+    <transition name="vp-osd">
+      <div v-if="pwaHint" class="vp-hint" @pointerup.stop @dblclick.stop>
+        <div class="vp-hint-title"><v-icon size="20">mdi-cellphone-arrow-down</v-icon>Панели браузера мешают?</div>
+        <div class="vp-hint-text">
+          iPhone не даёт сайтам их скрывать. Добавьте YumeFlix на экран «Домой»: <b>Поделиться</b> → <b>На экран «Домой»</b> — и смотрите на весь экран.
+        </div>
+        <div class="vp-hint-actions">
+          <button class="vp-chip on" @click.stop="hidePwaHint(false)">Понятно</button>
+          <button class="vp-chip" @click.stop="hidePwaHint(true)">Не показывать</button>
+        </div>
+      </div>
+    </transition>
     <!-- блокировка экрана -->
     <div v-if="locked" class="vp-lock" @pointerup.stop="lockPoke" @dblclick.stop>
       <transition name="vp-osd">
