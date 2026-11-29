@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import Hls from 'hls.js';
 import { useDisplay } from 'vuetify';
 import { fmtTime } from '@/utils';
+import PlayerSettings from './PlayerSettings.vue';
 
 /**
  * Плеер с собственными контролами:
@@ -45,7 +46,7 @@ const fullscreen = ref(false);
 // Меню скорости/качества/настроек живут внутри плеера (чтобы работать в полноэкранном режиме).
 // Но на телефоне маленький плеер ниже самого меню, и рамка плеера его обрезала — тогда меню выводим поверх страницы
 const { xs, height: viewH } = useDisplay();
-const menuAttach = computed(() => (fullscreen.value || (!xs.value && viewH.value >= 500) ? wrap.value : false));
+const menuAttach = computed(() => (fullscreen.value || immersive.value || (!xs.value && viewH.value >= 500) ? wrap.value : false));
 const pip = ref(false);
 const error = ref('');
 const ended = ref(false);
@@ -64,6 +65,30 @@ const countdown = ref(0);
 const COUNT = 8;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const savePref = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+// ---------- телефон: режим «на весь экран» без Fullscreen API (iPhone), поворот, жесты ----------
+// iPhone умеет разворачивать на весь экран только сам <video> (системный плеер без наших функций),
+// а ориентацию экрана сайту менять не даёт. Поэтому плеер растягиваем поверх страницы сами и по кнопке
+// поворачиваем на 90° — можно смотреть горизонтально, не включая автоповорот.
+const immersive = ref(false);
+const expanded = computed(() => fullscreen.value || immersive.value);
+const portrait = ref(typeof window === 'undefined' || window.matchMedia('(orientation: portrait)').matches);
+const rotated = ref(false);
+const rotDir = ref(pref('yf_rot_dir', '90') === '-90' ? -90 : 90);
+// поворачиваем, только пока телефон держат вертикально (повернули телефон сами — CSS-поворот не нужен)
+const rotActive = computed(() => immersive.value && rotated.value && portrait.value);
+const fill = ref(false); // видео на весь экран без чёрных полос (с обрезкой краёв)
+const locked = ref(false); // блокировка от случайных касаний
+const lockHint = ref(false);
+const sheet = ref(false); // настройки для телефона
+const boost = ref(false); // удержание пальцем — 2×
+const drag = ref(null); // перемотка свайпом: { t, d }
+const airplay = ref(false);
+const sleep = ref(0); // таймер сна: 0 — выкл, -1 — конец серии, иначе минуты
+const sleepLeft = ref(null);
 
 let hls = null;
 let netRetries = 0;
@@ -87,7 +112,9 @@ const seg = (s) => {
 const opSeg = computed(() => seg(props.opening));
 const edSeg = computed(() => seg(props.ending));
 const volIcon = computed(() => (muted.value || volume.value === 0 ? 'mdi-volume-off' : volume.value < 0.5 ? 'mdi-volume-medium' : 'mdi-volume-high'));
-const controlsShown = computed(() => !playing.value || !idle.value || !!menu.value || help.value || scrub.value != null);
+const controlsShown = computed(
+  () => !locked.value && !boost.value && (!playing.value || !idle.value || !!menu.value || help.value || sheet.value || scrub.value != null),
+);
 
 // ---------- загрузка источника ----------
 function stopCountdown() {
@@ -115,7 +142,9 @@ function load(src, startAt) {
     waiting.value = false;
     return;
   }
-  if (Hls.isSupported()) {
+  // на iPhone/iPad — встроенный HLS Safari: экономнее для батареи, работают AirPlay и системная картинка в картинке
+  const nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl');
+  if (Hls.isSupported() && !(isIOS && nativeHls)) {
     hls = new Hls({ maxBufferLength: 45, startPosition: startAt > 0 ? startAt : -1, capLevelToPlayerSize: false });
     hls.loadSource(src);
     hls.attachMedia(v);
@@ -129,7 +158,7 @@ function load(src, startAt) {
         waiting.value = false;
       }
     });
-  } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+  } else if (nativeHls) {
     v.src = src;
     v.addEventListener('loadedmetadata', () => { if (startAt > 0) v.currentTime = startAt; play(); }, { once: true });
   } else {
@@ -199,13 +228,119 @@ function setQuality(q) {
   if (q !== props.quality) emit('quality', q);
 }
 async function toggleFs() {
+  if (immersive.value) return exitImmersive();
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else if (wrap.value?.requestFullscreen) {
       await wrap.value.requestFullscreen();
       if (isTouch) screen.orientation?.lock?.('landscape').catch(() => {});
-    } else video.value?.webkitEnterFullscreen?.(); // iPhone
-  } catch {}
+    } else enterImmersive(); // iPhone: Fullscreen API нет — свой режим на весь экран
+  } catch {
+    if (isTouch) enterImmersive();
+  }
+}
+function enterImmersive() {
+  const v = video.value;
+  const wideVideo = !v?.videoWidth || v.videoWidth >= v.videoHeight;
+  immersive.value = true;
+  // телефон вертикально, видео горизонтальное — сразу поворачиваем (если человек не отключал это раньше)
+  rotated.value = portrait.value && wideVideo && pref('yf_rotate', '1') === '1';
+  document.documentElement.classList.add('vp-noscroll');
+  poke();
+}
+function exitImmersive() {
+  immersive.value = false;
+  rotated.value = false;
+  locked.value = false;
+  sheet.value = false;
+  document.documentElement.classList.remove('vp-noscroll');
+  poke();
+}
+function exitExpanded() {
+  if (immersive.value) exitImmersive();
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function toggleRotate() {
+  rotated.value = !rotated.value;
+  savePref('yf_rotate', rotated.value ? '1' : '0');
+}
+function flipRotate() {
+  rotDir.value = -rotDir.value;
+  savePref('yf_rot_dir', String(rotDir.value));
+}
+function setFill(on) {
+  fill.value = on;
+  flash(on ? 'mdi-arrow-expand' : 'mdi-arrow-collapse', on ? 'Заполнить экран' : 'Исходный размер');
+}
+const showAirplay = () => video.value?.webkitShowPlaybackTargetPicker?.();
+// настройки для телефона (шторка снизу или панель внутри плеера)
+const psProps = computed(() => ({
+  speeds: SPEEDS,
+  rate: rate.value,
+  qualities: props.qualities,
+  quality: props.quality,
+  settings: props.settings,
+  fill: fill.value,
+  canFill: expanded.value,
+  canRotate: immersive.value && portrait.value,
+  rotated: rotated.value,
+  pip: pip.value,
+  pipSupported,
+  airplay: airplay.value,
+  sleep: sleep.value,
+  sleepLeft: sleepLeft.value,
+}));
+const psEvents = {
+  rate: (r) => setRate(r),
+  quality: (q) => setQuality(q),
+  settings: (s) => emit('settings', s),
+  fill: (on) => setFill(on),
+  rotate: () => toggleRotate(),
+  flip: () => flipRotate(),
+  pip: () => togglePip(),
+  airplay: () => showAirplay(),
+  sleep: (m) => setSleep(m),
+};
+
+// блокировка экрана: касания не ставят паузу и не перематывают, пока не нажмёшь «Разблокировать»
+let lockTimer = null;
+function lockScreen() {
+  locked.value = true;
+  sheet.value = false;
+  menu.value = null;
+  lockPoke();
+}
+function lockPoke() {
+  lockHint.value = true;
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(() => (lockHint.value = false), 2500);
+}
+function unlock() {
+  locked.value = false;
+  lockHint.value = false;
+  poke();
+}
+
+// таймер сна
+let sleepTimer = null;
+let sleepTick = null;
+function setSleep(m, show = true) {
+  clearTimeout(sleepTimer);
+  clearInterval(sleepTick);
+  sleep.value = m;
+  sleepLeft.value = null;
+  if (m > 0) {
+    const until = Date.now() + m * 60_000;
+    const tick = () => (sleepLeft.value = Math.max(1, Math.ceil((until - Date.now()) / 60_000)));
+    tick();
+    sleepTick = setInterval(tick, 15_000);
+    sleepTimer = setTimeout(() => {
+      video.value?.pause();
+      setSleep(0, false);
+      flash('mdi-sleep', 'Таймер сна: пауза');
+    }, m * 60_000);
+  }
+  if (show) flash('mdi-sleep', m === 0 ? 'Таймер выключен' : m === -1 ? 'Пауза в конце серии' : `Пауза через ${m} мин`);
 }
 async function togglePip() {
   try {
@@ -246,6 +381,7 @@ function onTime() {
   time.value = v.currentTime;
   const t = v.currentTime, d = v.duration;
   emit('progress', { t, d, force: false });
+  positionState(t, d);
 
   const op = props.opening;
   const inOp = op?.stop && t >= op.start && t < op.stop - 1;
@@ -258,7 +394,7 @@ function onTime() {
 
   const ed = props.ending;
   const inEd = ed?.start != null && t >= ed.start && t < (ed.stop ?? d) - 1;
-  if (inEd && props.settings.autoskipEnding && props.hasNext && !skippedEd) {
+  if (inEd && props.settings.autoskipEnding && props.hasNext && !skippedEd && sleep.value !== -1) {
     skippedEd = true;
     emit('next');
     return;
@@ -277,6 +413,12 @@ function onProgress() {
 function onEnded() {
   ended.value = true;
   emit('progress', { t: video.value?.currentTime || 0, d: video.value?.duration || 0, force: true });
+  // таймер сна «до конца серии»: дальше не идём
+  if (sleep.value === -1) {
+    setSleep(0, false);
+    flash('mdi-sleep', 'Таймер сна: серия закончилась');
+    return;
+  }
   if (!props.hasNext || nextDismissed) return;
   showNext.value = true;
   if (!props.settings.autoplay) return;
@@ -315,10 +457,18 @@ function onMeta() {
 }
 
 // ---------- таймлайн ----------
+// координаты касания в системе самого плеера: когда он повёрнут на 90°, «вправо по видео» — это вниз (или вверх) по экрану
+function localIn(el, e) {
+  const r = el.getBoundingClientRect();
+  if (!rotActive.value) return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  return rotDir.value > 0
+    ? { x: e.clientY - r.top, y: r.right - e.clientX, w: r.height, h: r.width }
+    : { x: r.bottom - e.clientY, y: e.clientX - r.left, w: r.height, h: r.width };
+}
 function timeAt(e) {
-  const r = seekEl.value.getBoundingClientRect();
-  const x = Math.max(0, Math.min(r.width, e.clientX - r.left));
-  return { t: (x / r.width) * duration.value, x };
+  const p = localIn(seekEl.value, e);
+  const x = Math.max(0, Math.min(p.w, p.x));
+  return { t: (x / p.w) * duration.value, x };
 }
 function seekDown(e) {
   if (!duration.value) return;
@@ -348,32 +498,145 @@ function seekKey(e) {
   else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); seekBy(-5); }
 }
 
+// ---------- жесты на телефоне ----------
+// свайп влево/вправо — перемотка, удержание — 2×, щипок — заполнить экран, свайп вниз на весь экран — свернуть
+const SURFACE_SKIP = '.vp-controls, .vp-overlay, .vp-menu, .v-overlay, .vp-help, .vp-top, .vp-sheet-wrap, .vp-lock, button';
+const touches = new Map(); // pointerId -> {x, y} в координатах плеера
+let g = null; // текущий жест: { x, y, w, h, t0, mode }
+let pressTimer = null;
+let pinch0 = 0;
+let rateBefore = 1;
+const pinchDist = () => {
+  const [a, b] = [...touches.values()];
+  return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+};
+function onDown(e) {
+  if (e.pointerType !== 'touch' || locked.value || e.target.closest(SURFACE_SKIP)) return;
+  const p = localIn(wrap.value, e);
+  touches.set(e.pointerId, p);
+  clearTimeout(pressTimer);
+  if (touches.size === 2) {
+    if (g?.mode === 'boost') stopBoost();
+    g = { mode: 'pinch' };
+    pinch0 = pinchDist();
+    return;
+  }
+  if (touches.size > 2) return;
+  g = { x: p.x, y: p.y, w: p.w, h: p.h, t0: video.value?.currentTime || 0, mode: null };
+  pressTimer = setTimeout(() => {
+    if (g && !g.mode && playing.value) startBoost();
+  }, 450);
+}
+function onPMove(e) {
+  if (e.pointerType === 'mouse') return poke();
+  if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+  const p = localIn(wrap.value, e);
+  touches.set(e.pointerId, p);
+  if (!g) return;
+  if (g.mode === 'pinch') {
+    const d = pinchDist();
+    if (Math.abs(d - pinch0) > 40) { setFill(d > pinch0); g.mode = 'pinched'; }
+    return;
+  }
+  if (g.mode && g.mode !== 'seek' && g.mode !== 'exit') return;
+  const dx = p.x - g.x, dy = p.y - g.y;
+  // направление жеста определяем один раз, когда палец сдвинулся на 14px
+  if (!g.mode && Math.hypot(dx, dy) > 14) {
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax > ay * 1.3 && duration.value) g.mode = 'seek';
+    else if (expanded.value && dy > 0 && ay > ax * 1.3) g.mode = 'exit';
+    else g.mode = 'none';
+    clearTimeout(pressTimer);
+  }
+  if (g.mode === 'seek') {
+    // на всю ширину — до 3 минут: и точно, и быстро
+    const span = Math.min(180, duration.value);
+    const t = Math.max(0, Math.min(duration.value - 0.5, g.t0 + (dx / g.w) * span));
+    scrub.value = t;
+    drag.value = { t, d: t - g.t0 };
+  } else if (g.mode === 'exit') g.pull = dy;
+}
+// true — касание было жестом, а не тапом
+function endGesture(e) {
+  if (e.pointerType !== 'touch') return false;
+  touches.delete(e.pointerId);
+  clearTimeout(pressTimer);
+  if (!g) return false;
+  const mode = g.mode;
+  if ((mode === 'pinch' || mode === 'pinched') && touches.size) return true; // второй палец ещё на экране
+  const pull = g.pull || 0;
+  g = null;
+  if (mode === 'boost') stopBoost();
+  else if (mode === 'seek') {
+    if (scrub.value != null) seekTo(scrub.value, false);
+    scrub.value = null;
+    drag.value = null;
+  } else if (mode === 'exit') {
+    if (pull > 90) exitExpanded();
+  }
+  return !!mode;
+}
+function onCancel(e) {
+  // браузер забрал касание (прокрутка страницы) — всё отменяем
+  touches.delete(e.pointerId);
+  clearTimeout(pressTimer);
+  if (g?.mode === 'boost') stopBoost();
+  if (g?.mode === 'seek') { scrub.value = null; drag.value = null; }
+  g = null;
+}
+function startBoost() {
+  const v = video.value;
+  if (!v) return;
+  g.mode = 'boost';
+  rateBefore = v.playbackRate;
+  boost.value = true;
+  v.playbackRate = 2;
+}
+function stopBoost() {
+  boost.value = false;
+  if (video.value) video.value.playbackRate = rateBefore;
+}
+function onUp(e) {
+  if (endGesture(e)) return;
+  onSurface(e);
+}
+
 // ---------- клики и тапы по видео ----------
 let lastTap = { t: 0, side: '' };
+let streak = null; // серия перемоток двойным тапом: { side, total, until }
 let tapTimer = null;
 function onSurface(e) {
-  if (e.target.closest('.vp-controls, .vp-overlay, .vp-menu, .v-overlay, .vp-help, .vp-top, button')) return;
+  if (e.target.closest(SURFACE_SKIP)) return;
   if (menu.value) { menu.value = null; return; } // клик мимо открытого меню только закрывает его
+  if (sheet.value) { sheet.value = false; return; }
   if (e.pointerType !== 'touch') {
     toggle();
     poke();
     return;
   }
   // тач: одиночный тап — показать/скрыть контролы, двойной слева/справа — перемотка, в центре — пауза
-  const r = wrap.value.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width;
+  const p = localIn(wrap.value, e);
+  const x = p.x / p.w;
   const side = x < 0.35 ? 'left' : x > 0.65 ? 'right' : 'center';
   const now = Date.now();
+  const jump = (n) => {
+    seekTo((video.value?.currentTime || 0) + (side === 'right' ? 10 : -10), false);
+    streak = { side, total: n, until: now + 700 };
+    ripple.value = { side, text: `${side === 'right' ? '+' : '−'}${n * 10} с`, k: now };
+    clearTimeout(rippleTimer);
+    rippleTimer = setTimeout(() => (ripple.value = null), 700);
+  };
+  // после двойного тапа каждый следующий тап с той же стороны добавляет ещё 10 секунд
+  if (streak && now < streak.until && streak.side === side && side !== 'center') {
+    clearTimeout(tapTimer);
+    jump(streak.total + 1);
+    return;
+  }
   if (now - lastTap.t < 300 && lastTap.side === side) {
     clearTimeout(tapTimer);
     lastTap = { t: 0, side: '' };
     if (side === 'center') toggle();
-    else {
-      seekTo((video.value?.currentTime || 0) + (side === 'right' ? 10 : -10), false);
-      ripple.value = { side, text: side === 'right' ? '+10 с' : '−10 с', k: now };
-      clearTimeout(rippleTimer);
-      rippleTimer = setTimeout(() => (ripple.value = null), 600);
-    }
+    else jump(1);
     return;
   }
   lastTap = { t: now, side };
@@ -417,7 +680,7 @@ function onKey(e) {
   else if (k === 'Comma' && e.shiftKey) stepRate(-1);
   else if (/^Digit\d$/.test(k) && !e.shiftKey) { seekTo((duration.value * Number(k.slice(5))) / 10, true); }
   else if (e.key === '?') help.value = !help.value;
-  else if (k === 'Escape') { menu.value = null; help.value = false; }
+  else if (k === 'Escape') { menu.value = null; help.value = false; sheet.value = false; if (immersive.value) exitImmersive(); }
   else return;
   poke();
 }
@@ -439,12 +702,34 @@ function mediaSession() {
     ms.setActionHandler('seekforward', () => seekBy(10));
     ms.setActionHandler('nexttrack', props.hasNext ? () => emit('next') : null);
     ms.setActionHandler('previoustrack', props.hasPrev ? () => emit('prev') : null);
+    // перемотка ползунком на экране блокировки / в пункте управления iPhone
+    try { ms.setActionHandler('seekto', (d) => d.seekTime != null && seekTo(d.seekTime, false)); } catch {}
   } catch {}
+}
+// позиция для экрана блокировки и пункта управления (не чаще раза в секунду)
+let lastPos = 0;
+function positionState(t, d) {
+  const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+  if (!ms?.setPositionState || !d || !isFinite(d) || Date.now() - lastPos < 1000) return;
+  lastPos = Date.now();
+  try { ms.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: video.value?.playbackRate || 1 }); } catch {}
 }
 watch(() => [props.subtitle, props.hasNext, props.hasPrev], mediaSession);
 
 // ---------- жизненный цикл ----------
-const onFs = () => (fullscreen.value = document.fullscreenElement === wrap.value);
+const onFs = () => {
+  fullscreen.value = document.fullscreenElement === wrap.value;
+  if (!fullscreen.value) { try { screen.orientation?.unlock?.(); } catch {} }
+};
+const portraitMq = typeof window !== 'undefined' ? window.matchMedia('(orientation: portrait)') : null;
+const onOrient = (e) => (portrait.value = e.matches);
+const onAirplay = (e) => (airplay.value = e.availability === 'available');
+function onVideoError() {
+  // у встроенного HLS (iPhone) ошибки приходят только сюда
+  if (hls || !props.src) return;
+  error.value = 'Не удалось загрузить видео';
+  waiting.value = false;
+}
 
 defineExpose({
   seek: (t) => seekTo(t, false),
@@ -459,11 +744,15 @@ onMounted(() => {
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
   document.addEventListener('fullscreenchange', onFs);
+  portraitMq?.addEventListener?.('change', onOrient);
+  if (window.WebKitPlaybackTargetAvailabilityEvent) v.addEventListener('webkitplaybacktargetavailabilitychanged', onAirplay);
   mediaSession();
   poke();
 });
 onBeforeUnmount(() => {
-  [cdTimer, idleTimer, osdTimer, rippleTimer, resumeTimer, tapTimer, volTimer].forEach((t) => { clearTimeout(t); clearInterval(t); });
+  [cdTimer, idleTimer, osdTimer, rippleTimer, resumeTimer, tapTimer, volTimer, pressTimer, lockTimer, sleepTimer, sleepTick].forEach((t) => { clearTimeout(t); clearInterval(t); });
+  portraitMq?.removeEventListener?.('change', onOrient);
+  document.documentElement.classList.remove('vp-noscroll');
   document.removeEventListener('keydown', onKey);
   document.removeEventListener('keyup', onKeyUp);
   document.removeEventListener('fullscreenchange', onFs);
@@ -478,10 +767,22 @@ onBeforeUnmount(() => {
   <div
     ref="wrap"
     class="vp"
-    :class="{ 'vp--hide': !controlsShown, 'vp--fs': fullscreen, 'vp--paused': !playing }"
+    :class="{
+      'vp--hide': !controlsShown,
+      'vp--fs': fullscreen,
+      'vp--paused': !playing,
+      'vp--immersive': immersive,
+      'vp--rot': rotActive,
+      'vp--rot-ccw': rotActive && rotDir < 0,
+      'vp--fill': fill,
+      'vp--touch': isTouch,
+    }"
     tabindex="-1"
-    @pointermove="(e) => e.pointerType === 'mouse' && poke()"
-    @pointerup="onSurface"
+    @pointerdown="onDown"
+    @pointermove="onPMove"
+    @pointerup="onUp"
+    @pointercancel="onCancel"
+    @contextmenu="isTouch && $event.preventDefault()"
     @dblclick="onDbl"
     @mousedown="noFocus"
     @mouseleave="playing && (idle = true)"
@@ -489,8 +790,11 @@ onBeforeUnmount(() => {
     <video
       ref="video"
       playsinline
+      webkit-playsinline
+      x-webkit-airplay="allow"
       preload="auto"
       :poster="poster"
+      @error="onVideoError"
       @timeupdate="onTime"
       @progress="onProgress"
       @loadedmetadata="onMeta"
@@ -503,7 +807,7 @@ onBeforeUnmount(() => {
       @seeked="onProgress"
       @ended="onEnded"
       @volumechange="onVolume"
-      @ratechange="rate = video.playbackRate"
+      @ratechange="!boost && (rate = video.playbackRate)"
       @enterpictureinpicture="pip = true"
       @leavepictureinpicture="pip = false"
     />
@@ -528,6 +832,21 @@ onBeforeUnmount(() => {
         <v-icon size="30">{{ ripple.side === 'right' ? 'mdi-fast-forward' : 'mdi-rewind' }}</v-icon>{{ ripple.text }}
       </div>
     </transition>
+    <!-- удержание пальцем: ускорение -->
+    <transition name="vp-osd">
+      <div v-if="boost" class="vp-boost"><v-icon size="20">mdi-fast-forward</v-icon>2×</div>
+    </transition>
+    <!-- перемотка свайпом -->
+    <div v-if="drag" class="vp-osd vp-drag">
+      <span class="vp-drag-d">{{ drag.d >= 0 ? '+' : '−' }}{{ fmtTime(Math.abs(drag.d)) }}</span>
+      <span>{{ fmtTime(drag.t) }} <span class="muted">/ {{ fmtTime(duration) }}</span></span>
+    </div>
+    <!-- блокировка экрана -->
+    <div v-if="locked" class="vp-lock" @pointerup.stop="lockPoke" @dblclick.stop>
+      <transition name="vp-osd">
+        <button v-if="lockHint" class="vp-unlock" @click.stop="unlock"><v-icon size="22">mdi-lock-open-variant-outline</v-icon>Разблокировать</button>
+      </transition>
+    </div>
 
     <!-- ошибка -->
     <div v-if="error" class="vp-error">
@@ -540,10 +859,17 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- верхняя полоса -->
+    <!-- верхняя полоса (на весь экран): свернуть, название, повернуть, заблокировать -->
     <div class="vp-top">
-      <div class="vp-top-title">{{ title }}</div>
-      <div class="vp-top-sub">{{ subtitle }}</div>
+      <button v-if="immersive" class="vp-btn vp-top-btn" aria-label="Свернуть" @click.stop="exitImmersive"><v-icon size="28">mdi-chevron-down</v-icon></button>
+      <div class="vp-top-text">
+        <div class="vp-top-title ellipsis">{{ title }}</div>
+        <div class="vp-top-sub ellipsis">{{ subtitle }}</div>
+      </div>
+      <button v-if="immersive && portrait" class="vp-btn vp-top-btn" :class="{ on: rotated }" :aria-label="rotated ? 'Не поворачивать' : 'Повернуть'" @click.stop="toggleRotate">
+        <v-icon>mdi-phone-rotate-landscape</v-icon>
+      </button>
+      <button v-if="isTouch && expanded" class="vp-btn vp-top-btn" aria-label="Заблокировать экран" @click.stop="lockScreen"><v-icon>mdi-lock-outline</v-icon></button>
     </div>
 
     <!-- плашка «продолжено с» -->
@@ -668,8 +994,8 @@ onBeforeUnmount(() => {
           <v-icon size="16">mdi-skip-forward</v-icon> Опенинг
         </button>
 
-        <!-- скорость -->
-        <v-menu :model-value="menu === 'speed'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'speed' : null)">
+        <!-- скорость (на телефоне — в настройках) -->
+        <v-menu v-if="!isTouch" :model-value="menu === 'speed'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'speed' : null)">
           <template #activator="{ props: act }">
             <button v-bind="act" class="vp-btn vp-text-btn d-none d-sm-inline-flex" title="Скорость (Shift + < >)" aria-label="Скорость">{{ rate }}×</button>
           </template>
@@ -682,7 +1008,7 @@ onBeforeUnmount(() => {
         </v-menu>
 
         <!-- качество -->
-        <v-menu v-if="qualities.length > 1" :model-value="menu === 'quality'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'quality' : null)">
+        <v-menu v-if="qualities.length > 1 && !(isTouch && expanded)" :model-value="menu === 'quality'" :attach="menuAttach" location="top end" offset="10" @update:model-value="(v) => (menu = v ? 'quality' : null)">
           <template #activator="{ props: act }">
             <button v-bind="act" class="vp-btn vp-text-btn" title="Качество" aria-label="Качество">
               {{ quality }}p<span v-if="quality >= 1080" class="vp-hd">HD</span>
@@ -696,13 +1022,16 @@ onBeforeUnmount(() => {
           </div>
         </v-menu>
 
-        <!-- настройки -->
-        <v-menu :model-value="menu === 'settings'" :attach="menuAttach" location="top end" offset="10" :close-on-content-click="false" @update:model-value="(v) => (menu = v ? 'settings' : null)">
+        <!-- настройки: на компьютере — меню, на телефоне — шторка/панель с PlayerSettings -->
+        <button v-if="isTouch" class="vp-btn" :class="{ on: sheet }" aria-label="Настройки" @click.stop="sheet = !sheet; menu = null">
+          <v-icon>mdi-cog-outline</v-icon><i v-if="sleep" class="vp-dot" />
+        </button>
+        <v-menu v-else :model-value="menu === 'settings'" :attach="menuAttach" location="top end" offset="10" :close-on-content-click="false" @update:model-value="(v) => (menu = v ? 'settings' : null)">
           <template #activator="{ props: act }">
             <button v-bind="act" class="vp-btn" title="Настройки" aria-label="Настройки"><v-icon>mdi-cog-outline</v-icon></button>
           </template>
           <div class="vp-menu vp-menu-wide">
-            <!-- скорость на телефоне живёт здесь (в полосе управления для неё нет места) -->
+            <!-- в узком окне кнопки скорости в полосе нет — скорость здесь -->
             <div class="d-sm-none">
               <div class="vp-menu-title">Скорость</div>
               <div class="vp-speed-row">
@@ -732,10 +1061,32 @@ onBeforeUnmount(() => {
         <button v-if="!fullscreen" class="vp-btn d-none d-lg-inline-flex" :title="settings.theater ? 'Обычный режим (T)' : 'Театральный режим (T)'" aria-label="Театральный режим" @click="toggleTheater">
           <v-icon>{{ settings.theater ? 'mdi-rectangle-outline' : 'mdi-panorama-variant-outline' }}</v-icon>
         </button>
-        <button class="vp-btn" :title="fullscreen ? 'Выйти из полноэкранного режима (F)' : 'Полный экран (F)'" aria-label="Полный экран" @click="toggleFs">
-          <v-icon>{{ fullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen' }}</v-icon>
+        <button class="vp-btn" :title="expanded ? 'Свернуть (F)' : 'На весь экран (F)'" :aria-label="expanded ? 'Свернуть' : 'На весь экран'" @click="toggleFs">
+          <v-icon>{{ expanded ? 'mdi-fullscreen-exit' : 'mdi-fullscreen' }}</v-icon>
         </button>
       </div>
     </div>
+
+    <!-- настройки на телефоне: на весь экран — панелью внутри плеера (поворачивается вместе с ним), иначе — шторкой снизу -->
+    <transition name="vp-sheet">
+      <div v-if="sheet && expanded" class="vp-sheet-wrap" @pointerup.stop @dblclick.stop @click.self="sheet = false">
+        <div class="vp-sheet">
+          <div class="vp-sheet-head">
+            <b>Настройки</b>
+            <button class="vp-btn" aria-label="Закрыть" @click.stop="sheet = false"><v-icon>mdi-close</v-icon></button>
+          </div>
+          <PlayerSettings v-bind="psProps" v-on="psEvents" />
+        </div>
+      </div>
+    </transition>
+    <v-bottom-sheet v-if="isTouch" :model-value="sheet && !expanded" max-width="560" @update:model-value="(v) => (sheet = v)">
+      <v-card color="surface" class="vp-bsheet">
+        <div class="vp-sheet-head">
+          <b>Настройки плеера</b>
+          <button class="vp-btn" aria-label="Закрыть" @click="sheet = false"><v-icon>mdi-close</v-icon></button>
+        </div>
+        <PlayerSettings v-bind="psProps" v-on="psEvents" />
+      </v-card>
+    </v-bottom-sheet>
   </div>
 </template>

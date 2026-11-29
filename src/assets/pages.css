@@ -350,11 +350,16 @@
 .vp::after { bottom: 0; height: 160px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent); }
 .vp--hide::before, .vp--hide::after { opacity: 0; }
 
-.vp-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; padding: 16px 20px; transition: opacity 0.25s; pointer-events: none; }
+.vp-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3; padding: 12px 16px; transition: opacity 0.25s; pointer-events: none;
+  display: flex; align-items: center; gap: 6px;
+}
+.vp-top-text { flex: 1; min-width: 0; padding: 0 4px; }
 .vp-top-title { font-size: 0.85rem; color: rgba(255, 255, 255, 0.7); font-weight: 600; }
 .vp-top-sub { font-size: 1.05rem; font-weight: 800; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
-.vp:not(.vp--fs) .vp-top { display: none; }
-.vp--hide .vp-top, .vp--hide .vp-controls { opacity: 0; pointer-events: none; }
+.vp-top-btn { pointer-events: auto; }
+.vp:not(.vp--fs):not(.vp--immersive) .vp-top { display: none; }
+.vp--hide .vp-top, .vp--hide .vp-controls, .vp--hide .vp-top-btn { opacity: 0; pointer-events: none; }
 
 .vp-center { position: absolute; inset: 0; display: grid; place-items: center; z-index: 2; pointer-events: none; }
 .vp-bigplay {
@@ -386,7 +391,7 @@ button.vp-center.vp-bigplay:hover { transform: translate(-50%, -50%) scale(1.06)
   position: absolute; top: 16px; left: 16px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
   border-radius: 12px; background: rgba(15, 15, 20, 0.85); font-weight: 600; font-size: 0.9rem;
 }
-.vp--fs .vp-resume { top: 70px; }
+.vp--fs .vp-resume, .vp--immersive .vp-resume { top: 70px; }
 .vp-link { background: none; border: 0; color: #B8AEFF; font-weight: 800; cursor: pointer; padding: 0 0 0 4px; }
 
 .vp-actions { position: absolute; right: 20px; bottom: 86px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
@@ -575,3 +580,74 @@ button.vp-center.vp-bigplay:hover { transform: translate(-50%, -50%) scale(1.06)
   .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acc-row > .v-btn { flex: 1 1 auto; }
 }
+
+/* =====================================================================
+   Плеер на телефоне: на весь экран без Fullscreen API (iPhone), поворот, жесты, настройки
+   ===================================================================== */
+.vp--touch { touch-action: pan-y; -webkit-touch-callout: none; }
+.vp--touch video { -webkit-touch-callout: none; }
+.vp--fill video { object-fit: cover; }
+.vp-btn { position: relative; }
+.vp-btn.on { color: #B8AEFF; }
+.vp-dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: #B8AEFF; }
+
+/* на весь экран поверх страницы; html.vp-noscroll не даёт странице прокручиваться под плеером */
+html.vp-noscroll, html.vp-noscroll body { overflow: hidden !important; overscroll-behavior: none; }
+.vp.vp--immersive {
+  position: fixed !important; inset: 0 !important; z-index: 2400 !important; margin: 0 !important;
+  width: 100vw !important; height: 100vh !important; height: 100dvh !important; max-height: none !important;
+  aspect-ratio: auto !important; border-radius: 0 !important; touch-action: none;
+}
+/* поворот на 90°: телефон держат вертикально, видео идёт горизонтально */
+@media (orientation: portrait) {
+  .vp.vp--immersive.vp--rot {
+    inset: auto !important; top: 50% !important; left: 50% !important;
+    width: 100vh !important; width: 100dvh !important; height: 100vw !important;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .vp.vp--immersive.vp--rot.vp--rot-ccw { transform: translate(-50%, -50%) rotate(-90deg); }
+}
+
+/* удержание — 2× */
+.vp-boost {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  display: flex; align-items: center; gap: 4px; padding: 6px 16px; border-radius: 99px; background: rgba(0, 0, 0, 0.65); font-weight: 800;
+}
+/* перемотка свайпом */
+.vp-drag { gap: 2px; min-width: 150px; }
+.vp-drag-d { font-size: 1.7rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.vp-drag .muted { color: rgba(255, 255, 255, 0.6); }
+
+/* блокировка экрана */
+/* кнопка в углу, а не в центре: второй тап по центру не должен случайно снимать блокировку */
+.vp-lock { position: absolute; inset: 0; z-index: 8; display: flex; align-items: flex-end; justify-content: flex-start; padding: 22px; }
+.vp-unlock {
+  display: flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 99px; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.95); color: #111; font-weight: 800; font-size: 1rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* настройки: панель внутри плеера (на весь экран) */
+.vp-sheet-wrap { position: absolute; inset: 0; z-index: 7; display: flex; justify-content: flex-end; background: rgba(0, 0, 0, 0.45); }
+.vp-sheet {
+  width: min(390px, 82%); height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-x pan-y;
+  background: rgb(20, 21, 27); border-left: 1px solid rgba(255, 255, 255, 0.1); padding: 0 16px 20px;
+}
+.vp-sheet-enter-active, .vp-sheet-leave-active { transition: opacity 0.2s ease; }
+.vp-sheet-enter-active .vp-sheet, .vp-sheet-leave-active .vp-sheet { transition: transform 0.22s ease; }
+.vp-sheet-enter-from, .vp-sheet-leave-to { opacity: 0; }
+.vp-sheet-enter-from .vp-sheet, .vp-sheet-leave-to .vp-sheet { transform: translateX(40px); }
+/* настройки: шторка снизу (обычный режим) */
+.v-card.vp-bsheet { border-radius: 20px 20px 0 0 !important; max-height: 82vh; overflow-y: auto; padding: 0 16px calc(18px + env(safe-area-inset-bottom)); color: #fff; }
+.vp-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 2px; position: sticky; top: 0; z-index: 1; background: inherit; font-size: 1.05rem; }
+.vp-bsheet .vp-sheet-head { background: rgb(var(--v-theme-surface)); }
+.vp-sheet .vp-sheet-head { background: rgb(20, 21, 27); }
+
+.ps-title { font-size: 0.75rem; color: rgba(255, 255, 255, 0.55); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 16px 0 8px; }
+.ps-note { text-transform: none; letter-spacing: 0; color: #B8AEFF; margin-left: 6px; font-weight: 700; }
+.ps-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ps-row .vp-chip { margin: 0; height: 38px; padding: 0 14px; gap: 6px; }
+.ps-row .vp-chip.on { background: rgb(var(--v-theme-primary)); border-color: rgb(var(--v-theme-primary)); }
+.ps .vp-menu-switch { padding: 4px 0 4px 2px; }
+.ps-help { display: grid; gap: 8px; color: rgba(255, 255, 255, 0.7); font-size: 0.88rem; line-height: 1.35; }
+.ps-help span { display: flex; align-items: flex-start; gap: 8px; }
+.ps-help .v-icon { margin-top: 1px; color: #B8AEFF; }
