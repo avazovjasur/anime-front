@@ -93,9 +93,17 @@ const sleepLeft = ref(null);
 // iPhone в обычной вкладке: панели браузера сайту не убрать — подсказываем про экран «Домой» (там их нет)
 const inBrowserTab = isIOS && !isStandalone();
 const pwaHint = ref(false);
+const remain = ref(pref('yf_remain', '0') === '1');
+function toggleRemain() {
+  remain.value = !remain.value;
+  savePref('yf_remain', remain.value ? '1' : '0');
+}
 
 let hls = null;
 let netRetries = 0;
+let mediaRetries = 0;
+let onNativeMeta = null; // обработчик loadedmetadata встроенного HLS (снимаем при следующей загрузке)
+let qualitySwitch = null; // смена качества: { paused } — сохраняем паузу и не показываем «Продолжено с…»
 let cdTimer = null;
 let idleTimer = null;
 let osdTimer = null;
@@ -135,41 +143,58 @@ function load(src, startAt) {
   ended.value = false;
   waiting.value = true;
   netRetries = 0;
+  mediaRetries = 0;
   time.value = startAt > 0 ? startAt : 0;
   buffered.value = 0;
   hls?.destroy();
   hls = null;
   const v = video.value;
   if (!v) return;
+  // смена качества: пауза остаётся паузой; новая серия — играем сразу
+  const sw = qualitySwitch;
+  qualitySwitch = null;
+  const start = () => { if (!sw?.paused) play(); else { waiting.value = false; } };
+  // прошлый источник встроенного HLS: снимаем его обработчик и останавливаем загрузку
+  if (onNativeMeta) { v.removeEventListener('loadedmetadata', onNativeMeta); onNativeMeta = null; }
+  if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); }
   if (!src) {
     error.value = 'Видео для этой серии недоступно';
     waiting.value = false;
     return;
   }
-  // на iPhone/iPad — встроенный HLS Safari: экономнее для батареи, работают AirPlay и системная картинка в картинке
+  // на iPhone/iPad — встроенный HLS Safari: экономнее для батареи, работают AirPlay и системный плеер
   const nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl');
   if (Hls.isSupported() && !(isIOS && nativeHls)) {
-    hls = new Hls({ maxBufferLength: 45, startPosition: startAt > 0 ? startAt : -1, capLevelToPlayerSize: false });
-    hls.loadSource(src);
-    hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => play());
-    hls.on(Hls.Events.ERROR, (_, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 4) setTimeout(() => hls?.startLoad(), 800 * netRetries);
-      else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else {
+    const h = new Hls({ maxBufferLength: 45, startPosition: startAt > 0 ? startAt : -1, capLevelToPlayerSize: false });
+    hls = h;
+    h.loadSource(src);
+    h.attachMedia(v);
+    h.on(Hls.Events.MANIFEST_PARSED, start);
+    h.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal || hls !== h) return; // ошибка уже заменённого источника — не наша
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 4) setTimeout(() => hls === h && h.startLoad(), 800 * netRetries);
+      // декодер: две попытки восстановиться (вторая — со сменой аудиокодека), дальше честная ошибка
+      else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) {
+        if (mediaRetries === 2) h.swapAudioCodec();
+        h.recoverMediaError();
+      } else {
         error.value = 'Не удалось загрузить видео';
         waiting.value = false;
       }
     });
   } else if (nativeHls) {
+    onNativeMeta = () => {
+      onNativeMeta = null;
+      if (startAt > 0) v.currentTime = startAt;
+      start();
+    };
+    v.addEventListener('loadedmetadata', onNativeMeta, { once: true });
     v.src = src;
-    v.addEventListener('loadedmetadata', () => { if (startAt > 0) v.currentTime = startAt; play(); }, { once: true });
   } else {
     error.value = 'Браузер не поддерживает воспроизведение HLS';
     waiting.value = false;
   }
-  if (startAt > 0) {
+  if (startAt > 0 && !sw) {
     resumed.value = startAt;
     clearTimeout(resumeTimer);
     resumeTimer = setTimeout(() => (resumed.value = 0), 7000);
@@ -229,19 +254,40 @@ function stepRate(dir) {
 }
 function setQuality(q) {
   menu.value = null;
-  if (q !== props.quality) emit('quality', q);
+  if (q === props.quality) return;
+  const v = video.value;
+  qualitySwitch = { paused: !!v && v.paused && !ended.value };
+  emit('quality', q);
+  setTimeout(() => (qualitySwitch = null), 1500);
+}
+// Fullscreen API с префиксом webkit — для старых Safari и iPad
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const exitFs = () => Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen)?.call(document)).catch(() => {});
+// на iPhone полноэкранного режима для элементов нет (document.fullscreenEnabled === false)
+const elementFsOk = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !!(wrap.value?.requestFullscreen || wrap.value?.webkitRequestFullscreen);
+// iPhone: кнопка «На весь экран» открывает системный плеер (по умолчанию) или плеер YumeFlix с поворотом
+const canElementFs = ref(true); // уточняется при монтировании
+const fsChoice = computed(() => isTouch && !canElementFs.value);
+const fsMode = ref(pref('yf_fs_mode', 'system')); // 'system' | 'custom'
+function setFsMode(m) {
+  fsMode.value = m;
+  savePref('yf_fs_mode', m);
 }
 async function toggleFs() {
   if (immersive.value) return exitImmersive();
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (wrap.value?.requestFullscreen) {
-      await wrap.value.requestFullscreen();
-      if (isTouch) screen.orientation?.lock?.('landscape').catch(() => {});
-    } else enterImmersive(); // iPhone: Fullscreen API нет — свой режим на весь экран
-  } catch {
-    if (isTouch) enterImmersive();
+  if (fsElement()) return exitFs();
+  if (elementFsOk()) {
+    try {
+      const el = wrap.value;
+      await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      if (isTouch) screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+      return;
+    } catch {}
   }
+  // элемент на весь экран нельзя (iPhone)
+  if (!isTouch && !isIOS) return;
+  if (fsMode.value === 'system' && video.value?.webkitEnterFullscreen) nativePlayer();
+  else enterImmersive();
 }
 function enterImmersive() {
   const v = video.value;
@@ -253,20 +299,34 @@ function enterImmersive() {
   // подсказка — первые 3 раза, пока не нажмут «Не показывать»
   const shown = Number(pref('yf_pwa_hint', '0'));
   if (inBrowserTab && shown >= 0 && shown < 3) {
-    pwaHint.value = true;
+    showPwaHint();
     savePref('yf_pwa_hint', String(shown + 1));
   }
   poke();
 }
+// подсказка сама уходит через 10 с (и по тапу мимо неё), чтобы не мешать смотреть
+let hintTimer = null;
+function showPwaHint() {
+  pwaHint.value = true;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => (pwaHint.value = false), 10_000);
+}
 function hidePwaHint(forever) {
+  clearTimeout(hintTimer);
   pwaHint.value = false;
   if (forever) savePref('yf_pwa_hint', '-1');
 }
 // запасной вариант: системный плеер iPhone — без панелей, но поворачивается только автоповоротом
 function nativePlayer() {
   const v = video.value;
-  exitImmersive();
-  v?.webkitEnterFullscreen?.();
+  if (immersive.value) exitImmersive();
+  try { v?.webkitEnterFullscreen?.(); } catch { enterImmersive(); } // видео ещё не готово — свой режим
+}
+// системный плеер iPhone открыт/закрыт
+const nativeFs = ref(false);
+function onNativeFs(on) {
+  nativeFs.value = on;
+  if (!on) poke();
 }
 function exitImmersive() {
   immersive.value = false;
@@ -279,7 +339,7 @@ function exitImmersive() {
 }
 function exitExpanded() {
   if (immersive.value) exitImmersive();
-  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (fsElement()) exitFs();
 }
 function toggleRotate() {
   rotated.value = !rotated.value;
@@ -311,6 +371,8 @@ const psProps = computed(() => ({
   sleep: sleep.value,
   sleepLeft: sleepLeft.value,
   browserTab: inBrowserTab,
+  fsChoice: fsChoice.value,
+  fsMode: fsMode.value,
 }));
 const psEvents = {
   rate: (r) => setRate(r),
@@ -323,8 +385,12 @@ const psEvents = {
   airplay: () => showAirplay(),
   sleep: (m) => setSleep(m),
   // на весь экран — подсказка внутри плеера (поворачивается вместе с ним), иначе — окно с инструкцией
-  hint: () => { sheet.value = false; if (expanded.value) pwaHint.value = true; else installOpen.value = true; },
-  native: () => { sheet.value = false; nativePlayer(); },
+  hint: () => { sheet.value = false; if (expanded.value) showPwaHint(); else installOpen.value = true; },
+  // выбрали системный плеер, находясь в своём режиме на весь экран, — сразу переключаемся
+  fsmode: (m) => {
+    setFsMode(m);
+    if (m === 'system' && immersive.value) { sheet.value = false; nativePlayer(); }
+  },
 };
 
 // блокировка экрана: касания не ставят паузу и не перематывают, пока не нажмёшь «Разблокировать»
@@ -493,7 +559,7 @@ function localIn(el, e) {
 function timeAt(e) {
   const p = localIn(seekEl.value, e);
   const x = Math.max(0, Math.min(p.w, p.x));
-  return { t: (x / p.w) * duration.value, x };
+  return { t: (x / p.w) * duration.value, x, w: p.w };
 }
 function seekDown(e) {
   if (!duration.value) return;
@@ -634,6 +700,7 @@ function onSurface(e) {
   if (e.target.closest(SURFACE_SKIP)) return;
   if (menu.value) { menu.value = null; return; } // клик мимо открытого меню только закрывает его
   if (sheet.value) { sheet.value = false; return; }
+  if (pwaHint.value) { hidePwaHint(false); return; }
   if (e.pointerType !== 'touch') {
     toggle();
     poke();
@@ -743,7 +810,7 @@ watch(() => [props.subtitle, props.hasNext, props.hasPrev], mediaSession);
 
 // ---------- жизненный цикл ----------
 const onFs = () => {
-  fullscreen.value = document.fullscreenElement === wrap.value;
+  fullscreen.value = !!wrap.value && fsElement() === wrap.value;
   if (!fullscreen.value) { try { screen.orientation?.unlock?.(); } catch {} }
 };
 const portraitMq = typeof window !== 'undefined' ? window.matchMedia('(orientation: portrait)') : null;
@@ -754,6 +821,11 @@ function onVideoError() {
   if (hls || !props.src) return;
   error.value = 'Не удалось загрузить видео';
   waiting.value = false;
+}
+
+// только для автотестов в режиме разработки (в сборку не попадает)
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  window.__vp = { touches, gesture: () => g, menu, sheet, pwaHint, immersive, locked };
 }
 
 defineExpose({
@@ -769,19 +841,22 @@ onMounted(() => {
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
   document.addEventListener('fullscreenchange', onFs);
+  document.addEventListener('webkitfullscreenchange', onFs);
+  canElementFs.value = elementFsOk();
   portraitMq?.addEventListener?.('change', onOrient);
   if (window.WebKitPlaybackTargetAvailabilityEvent) v.addEventListener('webkitplaybacktargetavailabilitychanged', onAirplay);
   mediaSession();
   poke();
 });
 onBeforeUnmount(() => {
-  [cdTimer, idleTimer, osdTimer, rippleTimer, resumeTimer, tapTimer, volTimer, pressTimer, lockTimer, sleepTimer, sleepTick].forEach((t) => { clearTimeout(t); clearInterval(t); });
+  [cdTimer, idleTimer, osdTimer, rippleTimer, resumeTimer, tapTimer, volTimer, pressTimer, lockTimer, sleepTimer, sleepTick, hintTimer].forEach((t) => { clearTimeout(t); clearInterval(t); });
   portraitMq?.removeEventListener?.('change', onOrient);
   document.documentElement.classList.remove('vp-noscroll');
   document.removeEventListener('keydown', onKey);
   document.removeEventListener('keyup', onKeyUp);
   document.removeEventListener('fullscreenchange', onFs);
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  document.removeEventListener('webkitfullscreenchange', onFs);
+  if (fsElement()) exitFs();
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
   hls?.destroy();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
@@ -820,6 +895,8 @@ onBeforeUnmount(() => {
       preload="auto"
       :poster="poster"
       @error="onVideoError"
+      @webkitbeginfullscreen="onNativeFs(true)"
+      @webkitendfullscreen="onNativeFs(false)"
       @timeupdate="onTime"
       @progress="onProgress"
       @loadedmetadata="onMeta"
@@ -894,6 +971,8 @@ onBeforeUnmount(() => {
       <div class="d-flex ga-2 justify-center flex-wrap">
         <v-btn color="primary" prepend-icon="mdi-refresh" @click.stop="retry">Повторить</v-btn>
         <v-btn v-for="q in qualities.filter((x) => x !== quality)" :key="q" variant="tonal" @click.stop="setQuality(q)">{{ q }}p</v-btn>
+        <!-- экран ошибки закрывает кнопки плеера — на весь экран без этого не выйти (на телефоне нет Escape) -->
+        <v-btn v-if="expanded" variant="tonal" prepend-icon="mdi-fullscreen-exit" @click.stop="exitExpanded">Свернуть</v-btn>
       </div>
     </div>
 
@@ -995,7 +1074,8 @@ onBeforeUnmount(() => {
           <div v-if="hover" class="vp-hoverline" :style="{ left: hover.x + 'px' }" />
         </div>
         <div class="vp-knob" :style="{ left: playedPct + '%' }" />
-        <div v-if="hover" class="vp-tip" :style="{ left: hover.x + 'px' }">
+        <!-- у краёв подсказку не даём вылезти за плеер -->
+        <div v-if="hover" class="vp-tip" :style="{ left: Math.max(34, Math.min(hover.w - 34, hover.x)) + 'px' }">
           <span v-if="hoverLabel" class="vp-tip-label">{{ hoverLabel }}</span>{{ fmtTime(hover.t) }}
         </div>
       </div>
@@ -1025,7 +1105,11 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <div class="vp-time">{{ fmtTime(shownTime) }} <span>/ {{ fmtTime(duration) }}</span></div>
+        <!-- нажатие — прошло / осталось -->
+        <button class="vp-time" :aria-label="remain ? 'Показать прошедшее время' : 'Показать оставшееся время'" @click="toggleRemain">
+          <template v-if="remain">−{{ fmtTime(Math.max(0, duration - shownTime)) }}</template><template v-else>{{ fmtTime(shownTime) }}</template>
+          <span>/ {{ fmtTime(duration) }}</span>
+        </button>
         <div class="flex-grow-1" />
 
         <button v-if="opening?.stop && time < opening.stop" class="vp-chip d-none d-md-inline-flex" title="Пропустить опенинг (S)" @click="skipOpening">

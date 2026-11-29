@@ -69,7 +69,8 @@ function select(ordinal) {
   flush();
   const i = eps.value.findIndex((e) => String(e.ordinal) === String(ordinal));
   idx.value = i < 0 ? 0 : i;
-  if (!qualities.value.includes(quality.value)) quality.value = qualities.value.includes(720) ? 720 : qualities.value.at(-1);
+  // без .at(-1): его нет в iOS 15.0–15.3
+  if (!qualities.value.includes(quality.value)) quality.value = qualities.value.includes(720) ? 720 : qualities.value[qualities.value.length - 1];
   startAt.value = resumePoint(ep.value);
   document.title = `${ep.value.ordinal} серия · ${rel.value.title}`;
   nextTick(() => {
@@ -113,9 +114,15 @@ watch(() => route.params.alias, (a, old) => a && old && a !== old && init());
 const playerCol = ref(null);
 const sideH = ref(0);
 const wide = window.matchMedia('(min-width: 1101px)');
+// высоту меняем в следующем кадре: изменение раскладки прямо в обработчике даёт «ResizeObserver loop» (Safari показывает это ошибкой)
+let roFrame = 0;
 const ro = new ResizeObserver(() => {
-  const el = playerCol.value?.querySelector('.vp');
-  sideH.value = wide.matches && !theater.value && el ? Math.round(el.getBoundingClientRect().height) : 0;
+  cancelAnimationFrame(roFrame);
+  roFrame = requestAnimationFrame(() => {
+    const el = playerCol.value?.querySelector('.vp');
+    const h = wide.matches && !theater.value && el ? Math.round(el.getBoundingClientRect().height) : 0;
+    if (h !== sideH.value) sideH.value = h;
+  });
 });
 watch(playerCol, (el, old) => { old && ro.unobserve(old); el && ro.observe(el); });
 watch(theater, () => nextTick(() => playerCol.value && ro.observe(playerCol.value)));
@@ -127,6 +134,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   ro.disconnect();
+  cancelAnimationFrame(roFrame);
   flush();
   document.removeEventListener('visibilitychange', onVisibility);
   window.removeEventListener('pagehide', beacon);
@@ -201,7 +209,7 @@ onBeforeUnmount(() => {
             <span class="muted">{{ [rel.year, rel.type, rel.episodes_total && `${rel.episodes_total} эп.`, rel.age].filter(Boolean).join(' · ') }}</span>
             <v-chip v-if="watchedCount" size="small" color="success" variant="tonal" prepend-icon="mdi-check-all">просмотрено {{ watchedCount }} из {{ eps.length }}</v-chip>
           </div>
-          <div class="d-flex flex-wrap ga-1 mb-3">
+          <div class="d-flex flex-wrap ga-2 mb-3">
             <v-chip v-for="g in rel.genres" :key="g.id" size="small" variant="outlined" :to="{ path: '/catalog', query: { genres: g.id } }">{{ g.name }}</v-chip>
           </div>
           <p class="watch-desc" :class="{ 'clamp-3': !descOpen }">{{ rel.description }}</p>

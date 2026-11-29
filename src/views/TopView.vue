@@ -203,7 +203,7 @@ onMounted(async () => {
               {{ meta(x) }}<template v-if="x.age"> · {{ x.age }}</template>
               <span v-if="x.is_ongoing" class="d-inline-flex align-center ga-1 ml-3 text-success font-weight-bold"><span class="live-dot" />выходит</span>
             </div>
-            <div class="d-none d-sm-flex flex-wrap ga-1 mt-2">
+            <div class="d-none d-sm-flex flex-wrap ga-2 mt-2">
               <v-chip v-for="g in x.genres.slice(0, 4)" :key="g.id" size="small" variant="tonal" :to="{ path: '/catalog', query: { genres: g.id } }">{{ g.name }}</v-chip>
             </div>
           </div>

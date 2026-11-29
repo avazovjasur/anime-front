@@ -87,14 +87,22 @@ function onClickCapture(e) {
 }
 
 let ro;
+let roFrame = 0;
 onMounted(() => {
   nextTick(update);
-  ro = new ResizeObserver(update);
+  // пересчёт в следующем кадре: иначе Safari пишет «ResizeObserver loop» (счётчик в заголовке меняет раскладку)
+  ro = new ResizeObserver(() => {
+    cancelAnimationFrame(roFrame);
+    roFrame = requestAnimationFrame(update);
+  });
   if (track.value) ro.observe(track.value);
 });
 onActivated(() => nextTick(update));
 onUpdated(update); // карточки догрузились / удалились
-onBeforeUnmount(() => ro?.disconnect());
+onBeforeUnmount(() => {
+  ro?.disconnect();
+  cancelAnimationFrame(roFrame);
+});
 </script>
 
 <template>

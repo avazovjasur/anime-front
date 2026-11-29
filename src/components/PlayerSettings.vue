@@ -17,8 +17,10 @@ defineProps({
   sleep: Number, // 0 — выкл, -1 — до конца серии, иначе минуты, на которые поставлен
   sleepLeft: Number, // осталось минут
   browserTab: Boolean, // iPhone в обычной вкладке браузера
+  fsChoice: Boolean, // iPhone: можно выбрать, чем открывать «На весь экран»
+  fsMode: String, // 'system' | 'custom'
 });
-const emit = defineEmits(['rate', 'quality', 'settings', 'fill', 'rotate', 'flip', 'pip', 'airplay', 'sleep', 'hint', 'native']);
+const emit = defineEmits(['rate', 'quality', 'settings', 'fill', 'rotate', 'flip', 'pip', 'airplay', 'sleep', 'hint', 'fsmode']);
 const SLEEP = [
   { v: 0, l: 'Выкл' },
   { v: 15, l: '15 мин' },
@@ -30,6 +32,23 @@ const SLEEP = [
 
 <template>
   <div class="ps">
+    <!-- iPhone: чем открывать «На весь экран» -->
+    <template v-if="fsChoice">
+      <div class="ps-title">На весь экран</div>
+      <div class="ps-modes">
+        <button class="ps-mode" :class="{ on: fsMode !== 'custom' }" @click="emit('fsmode', 'system')">
+          <v-icon size="22">mdi-apple-ios</v-icon>
+          <span><b>Системный плеер</b><small>Ничего лишнего на экране: ни панелей, ни часов. Горизонтально — автоповоротом телефона</small></span>
+          <v-icon v-if="fsMode !== 'custom'" size="20" class="ps-check">mdi-check-circle</v-icon>
+        </button>
+        <button class="ps-mode" :class="{ on: fsMode === 'custom' }" @click="emit('fsmode', 'custom')">
+          <v-icon size="22">mdi-phone-rotate-landscape</v-icon>
+          <span><b>Плеер YumeFlix</b><small>Поворот кнопкой без автоповорота, жесты, пропуск опенинга. Строка с часами iPhone остаётся</small></span>
+          <v-icon v-if="fsMode === 'custom'" size="20" class="ps-check">mdi-check-circle</v-icon>
+        </button>
+      </div>
+    </template>
+
     <div class="ps-title">Скорость</div>
     <div class="ps-row">
       <button v-for="s in speeds" :key="s" class="vp-chip" :class="{ on: s === rate }" @click="emit('rate', s)">{{ s === 1 ? 'Обычная' : s + '×' }}</button>
@@ -44,7 +63,7 @@ const SLEEP = [
       </div>
     </template>
 
-    <template v-if="canFill || canRotate || pipSupported || airplay || browserTab">
+    <template v-if="canFill || canRotate || pipSupported || airplay || (browserTab && fsMode === 'custom')">
     <div class="ps-title">Экран</div>
     <div class="ps-row">
       <button v-if="canFill" class="vp-chip" :class="{ on: fill }" @click="emit('fill', !fill)">
@@ -56,8 +75,7 @@ const SLEEP = [
       <button v-if="canRotate && rotated" class="vp-chip" @click="emit('flip')"><v-icon size="18">mdi-swap-horizontal</v-icon>Другой стороной</button>
       <button v-if="pipSupported" class="vp-chip" :class="{ on: pip }" @click="emit('pip')"><v-icon size="18">mdi-picture-in-picture-bottom-right</v-icon>Картинка в картинке</button>
       <button v-if="airplay" class="vp-chip" @click="emit('airplay')"><v-icon size="18">mdi-cast</v-icon>AirPlay</button>
-      <button v-if="browserTab" class="vp-chip" @click="emit('hint')"><v-icon size="18">mdi-cellphone-arrow-down</v-icon>Без панелей браузера</button>
-      <button v-if="browserTab" class="vp-chip" @click="emit('native')"><v-icon size="18">mdi-apple-ios</v-icon>Системный плеер</button>
+      <button v-if="browserTab && fsMode === 'custom'" class="vp-chip" @click="emit('hint')"><v-icon size="18">mdi-cellphone-arrow-down</v-icon>Без панелей браузера</button>
     </div>
     </template>
 

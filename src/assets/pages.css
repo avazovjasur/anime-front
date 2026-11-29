@@ -449,7 +449,8 @@ button.vp-center.vp-bigplay:hover { transform: translate(-50%, -50%) scale(1.06)
   border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #fff; font-weight: 700; font-size: 0.85rem;
 }
 .vp-chip:hover { background: rgba(255, 255, 255, 0.18); }
-.vp-time { font-weight: 700; font-size: 0.92rem; margin-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vp-time { font-weight: 700; font-size: 0.92rem; margin-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; background: none; border: 0; color: #fff; padding: 6px 4px; border-radius: 8px; cursor: pointer; font-family: inherit; }
+.vp-time:hover { background: rgba(255, 255, 255, 0.1); }
 .vp-time span { color: rgba(255, 255, 255, 0.6); }
 
 .vp-vol { display: flex; align-items: center; }
@@ -674,3 +675,15 @@ html.vp-noscroll, html.vp-noscroll body { overflow: hidden !important; overscrol
 .install-n { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; background: rgba(var(--v-theme-primary), 0.18); color: #B8AEFF; }
 .install-ico { color: #B8AEFF; vertical-align: -4px; }
 .install-done { display: flex; align-items: center; gap: 8px; justify-content: center; font-weight: 700; }
+
+/* выбор режима «На весь экран» (iPhone) */
+.ps-modes { display: grid; gap: 8px; }
+.ps-mode {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; cursor: pointer; text-align: left;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; transition: border-color 0.15s, background-color 0.15s;
+}
+.ps-mode > .v-icon:first-child { margin-top: 1px; color: rgba(255, 255, 255, 0.75); }
+.ps-mode span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.95rem; }
+.ps-mode small { color: rgba(255, 255, 255, 0.6); font-size: 0.8rem; line-height: 1.35; }
+.ps-mode.on { border-color: rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), 0.14); }
+.ps-mode.on > .v-icon:first-child, .ps-check { color: #B8AEFF !important; }
