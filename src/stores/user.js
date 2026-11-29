@@ -104,7 +104,8 @@ export const useUserStore = defineStore('user', () => {
   // OAuth — полноценный переход на страницу провайдера и обратно
   function oauth(provider, mode = 'login') {
     const ret = location.pathname + location.search;
-    location.href = `/api/auth/${provider}/start?mode=${mode}&return=${encodeURIComponent(ret)}`;
+    // origin: с какого адреса открыт сайт (Vercel или свой домен) — туда Google/Apple и вернут после входа
+    location.href = `/api/auth/${provider}/start?mode=${mode}&return=${encodeURIComponent(ret)}&origin=${encodeURIComponent(location.origin)}`;
   }
 
   const setAccount = (a) => { account.value = a; writeHint(a); };
